@@ -197,6 +197,10 @@
 
         <div class="md-canvas-wrap" id="mdCanvasWrap">
           <canvas class="md-canvas" id="mentalCanvas" aria-label="멘탈 방어전 게임 화면. 떨어지는 스트레스 단어를 입력해 격파하세요."></canvas>
+          <!-- FEVER TIME 배지 + 줄어드는 타이머 바 -->
+          <div class="md-fever" id="mdFever" hidden><span class="md-fever-text">🔥 FEVER ×3</span><div class="md-fever-track"><div class="md-fever-fill" id="mdFeverFill"></div></div></div>
+          <!-- 칼퇴 슬로우 카운트다운 배지 -->
+          <div class="md-slow-badge" id="mdSlowBadge" hidden>❄ 칼퇴 슬로우 5.0s</div>
           <div class="md-overlay" id="mdOverlay" hidden></div>
           <!-- 캔버스 하단 가장자리에 붙은 컴팩트 한 줄 입력 리드아웃 (별도 입력창 상자 없음) -->
           <div class="md-readout" id="mdReadout">

@@ -745,7 +745,9 @@ function renderMentalOverlay(state, result) {
       "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 앰버·골드 조준선이 번쩍! " +
       "그때 Enter 또는 Space 를 누르면 펑! 하고 터져요. " +
       "20개를 날리면 스트레스 지수가 0%가 되고, 목숨은 3개 — 바닥에 닿으면 하나씩 줄어요. " +
-      "연속으로 날리면 콤보가 오르며 점수 배수가 ×2, ×3으로 올라갑니다.";
+      "5콤보를 이어 가면 6초간 ×3 점수의 🔥 FEVER TIME! " +
+      "가끔 반짝이는 특수 아이템(❄ 칼퇴 = 슬로우, 💥 연차 = 전체 소거, 💚 보너스 = 목숨+1·스트레스-15%p)과 " +
+      "HP 2~3의 보스 단어가 내려오고, 바닥에 가까워진 단어는 DANGER 로 흔들려요. 목숨 1개가 되면 화면이 붉게 맥동합니다.";
   } else if (state === "cleared") {
     title.className = "md-title big";
     title.textContent = "오늘 하루, 잘 버텼다!";
@@ -805,10 +807,22 @@ function initMental() {
       lives: $("mentalLives"),
       score: $("mentalScore"),
       level: $("mentalLevel"),
-      combo: $("mentalCombo")
+      combo: $("mentalCombo"),
+      fever: $("mdFever"),
+      feverFill: $("mdFeverFill"),
+      slowBadge: $("mdSlowBadge")
     },
     getPool: stressPool,
-    sound: { playBurst: Sound.playBurst, playMiss: Sound.playMiss, playClear: Sound.playClear },
+    getExtras: function () { return app.data ? app.data.stress : null; },
+    sound: {
+      playBurst: Sound.playBurst,
+      playMiss: Sound.playMiss,
+      playClear: Sound.playClear,
+      playSpecial: Sound.playSpecial,
+      playBossHit: Sound.playBossHit,
+      playBossDown: Sound.playBossDown,
+      playFever: Sound.playFever
+    },
     showOverlay: renderMentalOverlay,
     isModalOpen: isModalOpen,
     onStats: function (s) {

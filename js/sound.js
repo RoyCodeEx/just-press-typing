@@ -104,24 +104,104 @@ export function playKeyThrottled(code, minGapMs) {
 /**
  * 멘탈 방어전 격파 효과음.
  * @param {number} tier 0=앰버, 1=네온 오렌지, 2=골드 (콤보 진화)
+ * @param {boolean} [fever] FEVER TIME 중이면 더 밝고 신나는 골드 스파클을 얹는다
  */
-export function playBurst(tier) {
+export function playBurst(tier, fever) {
   if (currentMode === "off") return;
   const ctx = ensureCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
   const t = tier || 0;
   // 버블 팝
-  tone(ctx, now, "triangle", 520 + t * 110, 140, 0.11, 0.26, 0);
+  tone(ctx, now, "triangle", 520 + t * 110 + (fever ? 90 : 0), 140, 0.11, 0.26, 0);
   // 파편 부서짐 (하이패스 노이즈)
-  noiseBurst(ctx, now, 0.16, 2400 + t * 600, 0.9, 0.2, "highpass");
+  noiseBurst(ctx, now, 0.16, 2400 + t * 600 + (fever ? 700 : 0), 0.9, 0.2, "highpass");
   noiseBurst(ctx, now + 0.02, 0.09, 5200 + t * 400, 1.2, 0.1, "highpass");
-  if (t >= 1) {
+  if (t >= 1 || fever) {
     tone(ctx, now, "sine", 1040, 1560, 0.14, 0.1, 0.03);
   }
-  if (t >= 2) {
+  if (t >= 2 || fever) {
     tone(ctx, now, "sine", 1568, 2093, 0.22, 0.12, 0.06);
   }
+  if (fever) {
+    // FEVER: 더 높은 반짝임 두 음을 빠르게 얹어 에너지를 올린다
+    tone(ctx, now, "sine", 2093, 3136, 0.12, 0.09, 0.02);
+    tone(ctx, now, "triangle", 2637, 2637, 0.16, 0.07, 0.08);
+    noiseBurst(ctx, now + 0.03, 0.08, 7600, 1.6, 0.08, "highpass");
+  }
+}
+
+/**
+ * 특수 아이템 단어 격파 효과음.
+ * @param {string} type "slow"(칼퇴) | "nuke"(연차) | "heal"(보너스)
+ */
+export function playSpecial(type) {
+  if (currentMode === "off") return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  if (type === "slow") {
+    // 칼퇴: 서늘하게 내려앉는 아이스 차임
+    tone(ctx, now, "sine", 1568, 784, 0.42, 0.16, 0);
+    tone(ctx, now, "sine", 2093, 1046.5, 0.5, 0.1, 0.05);
+    noiseBurst(ctx, now, 0.32, 6800, 2.2, 0.08, "highpass");
+  } else if (type === "nuke") {
+    // 연차: 화면을 쓸어 버리는 큰 폭발
+    tone(ctx, now, "sine", 220, 48, 0.45, 0.3, 0);
+    tone(ctx, now, "triangle", 520, 90, 0.3, 0.22, 0);
+    noiseBurst(ctx, now, 0.42, 1800, 0.7, 0.28, "lowpass");
+    noiseBurst(ctx, now + 0.02, 0.24, 4200, 0.9, 0.18, "highpass");
+  } else if (type === "heal") {
+    // 보너스: 따뜻한 에메랄드 차임 아르페지오
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < notes.length; i++) {
+      tone(ctx, now, "sine", notes[i], notes[i], 0.3, 0.15, i * 0.07);
+    }
+    tone(ctx, now, "sine", 1318.51, 1318.51, 0.5, 0.08, 0.28);
+  } else {
+    tone(ctx, now, "sine", 880, 1760, 0.2, 0.14, 0);
+  }
+}
+
+/** 보스 단어에 타격 1 — 날카로운 균열음 + 묵직한 한 방 */
+export function playBossHit() {
+  if (currentMode === "off") return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  noiseBurst(ctx, now, 0.09, 3200, 1.4, 0.3, "bandpass");
+  noiseBurst(ctx, now + 0.015, 0.06, 5600, 2.0, 0.16, "highpass");
+  tone(ctx, now, "square", 190, 70, 0.11, 0.16, 0);
+  tone(ctx, now, "sawtooth", 95, 50, 0.14, 0.14, 0);
+}
+
+/** 보스 최후의 한 방 — 승리 화음 + 큰 폭발 */
+export function playBossDown() {
+  if (currentMode === "off") return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  tone(ctx, now, "sine", 180, 42, 0.5, 0.3, 0);
+  noiseBurst(ctx, now, 0.5, 1500, 0.7, 0.28, "lowpass");
+  noiseBurst(ctx, now + 0.03, 0.3, 3600, 0.9, 0.2, "highpass");
+  const chord = [261.63, 329.63, 392.0, 523.25, 659.25];
+  for (let i = 0; i < chord.length; i++) {
+    tone(ctx, now, "triangle", chord[i], chord[i], 0.55, 0.14, 0.05 + i * 0.045);
+  }
+  tone(ctx, now, "sine", 1046.5, 1046.5, 0.7, 0.12, 0.26);
+}
+
+/** FEVER TIME 시작 알림 — 빠르게 치솟는 아르페지오 */
+export function playFever() {
+  if (currentMode === "off") return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = [659.25, 783.99, 987.77, 1318.51, 1568];
+  for (let i = 0; i < notes.length; i++) {
+    tone(ctx, now, "triangle", notes[i], notes[i] * 1.02, 0.14, 0.13, i * 0.055);
+  }
+  noiseBurst(ctx, now + 0.1, 0.22, 6200, 1.6, 0.1, "highpass");
 }
 
 /** 단어를 놓쳤을 때 — 낮은 쿵 */

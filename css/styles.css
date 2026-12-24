@@ -810,6 +810,94 @@ html[data-theme="light"] .combo-badge.tier-2 { color: #a16207; }
   100% { box-shadow: 0 0 0 22px rgba(253, 224, 71, 0), inset 0 0 40px 0 rgba(253, 224, 71, 0); }
 }
 
+/* 🔥 FEVER TIME: 따뜻한 앰버/골드 글로우가 캔버스 가장자리를 감싼다 */
+.md-canvas-wrap.fever {
+  border-color: rgba(251, 146, 60, 0.75);
+  box-shadow: inset 0 0 46px rgba(245, 158, 11, 0.32), 0 0 22px rgba(245, 158, 11, 0.28);
+}
+html[data-theme="light"] .md-canvas-wrap.fever {
+  box-shadow: inset 0 0 42px rgba(217, 119, 6, 0.22), 0 0 18px rgba(217, 119, 6, 0.22);
+}
+
+/* 칼퇴 슬로우: 차가운 청록 틴트 */
+.md-canvas-wrap.slow-mo {
+  border-color: rgba(103, 232, 249, 0.6);
+  box-shadow: inset 0 0 34px rgba(34, 211, 238, 0.2);
+}
+
+/* 목숨 1개: 붉은 심장박동 비네트 (prefers-reduced-motion 이면 정적 틴트만) */
+.md-canvas-wrap.low-life {
+  border-color: rgba(248, 113, 113, 0.75);
+  animation: mdHeartbeat 1.05s ease-in-out infinite;
+}
+@keyframes mdHeartbeat {
+  0%, 100% { box-shadow: inset 0 0 18px rgba(220, 38, 38, 0.22); }
+  18% { box-shadow: inset 0 0 46px rgba(220, 38, 38, 0.55); }
+  36% { box-shadow: inset 0 0 26px rgba(220, 38, 38, 0.32); }
+  54% { box-shadow: inset 0 0 40px rgba(220, 38, 38, 0.46); }
+}
+
+/* 🔥 FEVER HUD 배지 + 줄어드는 타이머 바 */
+.md-fever {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 12px 6px;
+  border-radius: 12px;
+  background: rgba(41, 24, 4, 0.82);
+  border: 1px solid rgba(253, 224, 71, 0.75);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.45);
+  pointer-events: none;
+}
+.md-fever-text {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #fde047;
+  white-space: nowrap;
+}
+html[data-theme="light"] .md-fever { background: rgba(254, 243, 199, 0.94); }
+html[data-theme="light"] .md-fever-text { color: #a16207; }
+.md-fever-track {
+  width: 104px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(244, 239, 230, 0.2);
+  overflow: hidden;
+}
+.md-fever-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fde047, #fb923c);
+}
+
+/* ❄ 칼퇴 슬로우 카운트다운 배지 */
+.md-slow-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(8, 51, 68, 0.86);
+  border: 1px solid rgba(103, 232, 249, 0.8);
+  color: #ecfeff;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+html[data-theme="light"] .md-slow-badge { background: rgba(207, 250, 254, 0.95); color: #0e7490; }
+
 .md-canvas {
   display: block;
   width: 100%;
@@ -1427,5 +1515,10 @@ html[data-theme="light"] .modal-backdrop { background: rgba(31, 36, 48, 0.45); }
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+  /* 목숨 1개 위기 연출: 움직임 최소화 설정에서는 맥동 대신 정적인 붉은 틴트만 남긴다 */
+  .md-canvas-wrap.low-life {
+    animation: none !important;
+    box-shadow: inset 0 0 24px rgba(220, 38, 38, 0.42);
   }
 }
