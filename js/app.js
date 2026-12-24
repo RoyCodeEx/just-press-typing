@@ -1,0 +1,1231 @@
+// app.js — 모드 전환(단문/낱말/장문/멘탈 방어전), 테마·사운드·HUD 설정 유지,
+//          종료 요약 카드, 커스텀 덱 모달 & JSON 내보내기, 초기화
+
+import * as Storage from "./storage.js";
+import * as Filter from "./filter.js";
+import * as Sound from "./sound.js";
+import { TypingEngine } from "./engine.js";
+import { createKeyboard, createVirtualComposer, isCoarsePointer } from "./keyboard.js";
+import { createHud } from "./hud.js";
+import { createMentalDefense } from "./mentalDefense.js";
+
+const $ = function (id) { return document.getElementById(id); };
+
+/* ---------------- DOM ---------------- */
+const html = document.documentElement;
+const themeBtn = $("themeBtn");
+const customDeckBtn = $("customDeckBtn");
+const soundBtns = Array.from(document.querySelectorAll(".sound-btn"));
+const hudBtns = Array.from(document.querySelectorAll(".hud-btn"));
+const hudSimple = $("hudSimple");
+const hudGauge = $("hudGauge");
+const modeTabs = Array.from(document.querySelectorAll(".mode-tab"));
+const deckChips = $("deckChips");
+const deckSelect = $("deckSelect");
+const skipBtn = $("skipBtn");
+const typingPanel = $("typingPanel");
+const mentalPanel = $("mentalPanel");
+const typingTarget = $("typingTarget");
+const poemBox = $("poemBox");
+const wordQueue = $("wordQueue");
+const inputMirror = $("inputMirror");
+const typeInput = $("typeInput");
+const typingHint = $("typingHint");
+const mdInput = $("mdInput");
+const mdMirror = $("mdMirror");
+const mdCanvas = $("mentalCanvas");
+const mdCanvasWrap = $("mdCanvasWrap");
+const mdOverlay = $("mdOverlay");
+const resultCard = $("resultCard");
+const resultTitle = $("resultTitle");
+const resultSub = $("resultSub");
+const resultGrid = $("resultGrid");
+const copyBtn = $("copyBtn");
+const nextBtn = $("nextBtn");
+const retryBtn = $("retryBtn");
+const resultAd = $("resultAd");
+const kbWrap = $("kbWrap");
+const kbToggle = $("kbToggle");
+const kbRows = $("kbRows");
+const customModal = $("customModal");
+const customCloseBtn = $("customCloseBtn");
+const customTypeBtns = Array.from(document.querySelectorAll(".custom-type-btn"));
+const customInput = $("customInput");
+const customAddBtn = $("customAddBtn");
+const customFeedback = $("customFeedback");
+const customList = $("customList");
+const customExportBtn = $("customExportBtn");
+const toastEl = $("toast");
+
+/* ---------------- 상태 ---------------- */
+const app = {
+  data: null,
+  settings: Storage.loadSettings(),
+  custom: Storage.loadCustomDecks(),
+  mode: "short",
+  variant: { short: "dad-daily", word: "home", long: "anthem-kr" },
+  shortIndex: 0,
+  wordQueue: null,
+  current: null,
+  engine: null,
+  engineMeta: null,
+  mental: null,
+  lastResult: null,
+  customType: "sentences",
+  lastOverlayFocus: null
+};
+
+const hud = createHud(document);
+const composer = createVirtualComposer();
+let kb = null;
+let toastTimer = 0;
+
+/* ---------------- 공통 유틸 ---------------- */
+
+function isModalOpen() {
+  return customModal && !customModal.hidden;
+}
+
+function toast(message) {
+  if (!toastEl) return;
+  toastEl.textContent = message;
+  toastEl.classList.add("show");
+  globalThis.clearTimeout(toastTimer);
+  toastTimer = globalThis.setTimeout(function () {
+    toastEl.classList.remove("show");
+  }, 2200);
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+  }
+  return a;
+}
+
+function makeChip(text, cls, title) {
+  const s = document.createElement("span");
+  s.className = "chip" + (cls ? " " + cls : "");
+  s.textContent = text;
+  if (title) s.title = title;
+  return s;
+}
+
+/* ---------------- 덱 소스 ---------------- */
+
+function shortDecks() {
+  if (!app.data) return [];
+  const base = app.data.sentences;
+  const list = [{
+    deckId: base.deckId,
+    title: base.title,
+    items: base.items.map(function (it) {
+      return { id: it.id, category: it.category, text: it.text };
+    })
+  }];
+  if (app.custom.sentences.length) {
+    list.push({
+      deckId: Storage.CUSTOM_DECK_IDS.sentences,
+      title: "내 커스텀 단문",
+      isCustom: true,
+      items: app.custom.sentences.map(function (it) {
+        return { id: it.id, category: "내 문장", text: it.text };
+      })
+    });
+  }
+  return list;
+}
+
+function wordDecks() {
+  if (!app.data) return [];
+  const list = app.data.words.decks.map(function (d) {
+    return { deckId: d.deckId, title: d.title, emoji: d.emoji, items: d.items.slice() };
+  });
+  if (app.custom.words.length) {
+    list.push({
+      deckId: Storage.CUSTOM_DECK_IDS.words,
+      title: "내 커스텀 낱말",
+      emoji: "✏️",
+      isCustom: true,
+      items: app.custom.words.map(function (it) { return it.text; })
+    });
+  }
+  return list;
+}
+
+function longDecks() {
+  if (!app.data) return [];
+  return app.data.longTexts.decks;
+}
+
+function stressPool() {
+  if (!app.data) return [];
+  const pool = [];
+  app.data.stress.categories.forEach(function (c) {
+    c.words.forEach(function (w) { pool.push(w); });
+  });
+  app.custom.stressWords.forEach(function (it) { pool.push(it.text); });
+  return pool;
+}
+
+function deckListFor(mode) {
+  if (mode === "short") {
+    return shortDecks().map(function (d) {
+      return { id: d.deckId, label: d.title + " (" + d.deckId + ")" };
+    });
+  }
+  if (mode === "word") {
+    return wordDecks().map(function (d) {
+      return { id: d.deckId, label: (d.emoji ? d.emoji + " " : "") + d.title + " (" + d.deckId + ")" };
+    });
+  }
+  if (mode === "long") {
+    return longDecks().map(function (d) {
+      return { id: d.deckId, label: d.title + " · " + (d.author || "") + " (" + d.deckId + ")" };
+    });
+  }
+  return [];
+}
+
+function rebuildDeckSelect() {
+  const list = deckListFor(app.mode);
+  if (app.mode === "mental" || !list.length) {
+    deckSelect.hidden = true;
+    return;
+  }
+  deckSelect.hidden = false;
+  deckSelect.textContent = "";
+  list.forEach(function (o) {
+    const opt = document.createElement("option");
+    opt.value = o.id;
+    opt.textContent = o.label;
+    deckSelect.appendChild(opt);
+  });
+  if (!list.some(function (o) { return o.id === app.variant[app.mode]; })) {
+    app.variant[app.mode] = list[0].id;
+  }
+  deckSelect.value = app.variant[app.mode];
+}
+
+/* ---------------- 테마 / 사운드 / HUD 설정 ---------------- */
+
+function effectiveTheme() {
+  const attr = html.getAttribute("data-theme");
+  if (attr === "light" || attr === "dark") return attr;
+  try {
+    if (globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: light)").matches) return "light";
+  } catch (e) { /* noop */ }
+  return "dark";
+}
+
+function applyTheme(theme) {
+  if (theme === "light" || theme === "dark") html.setAttribute("data-theme", theme);
+  else html.removeAttribute("data-theme");
+  const eff = effectiveTheme();
+  themeBtn.setAttribute("aria-pressed", String(eff === "light"));
+  themeBtn.textContent = eff === "light" ? "☀️ 라이트" : "🌙 다크";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", eff === "light" ? "#faf6f0" : "#141821");
+  if (app.mental) app.mental.refreshTheme();
+}
+
+function applySoundUI(mode) {
+  soundBtns.forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.sound === mode));
+  });
+}
+
+function applyHudUI(style) {
+  hudBtns.forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.hud === style));
+  });
+  hud.setStyle(style);
+}
+
+/* ---------------- 타자 렌더링 ---------------- */
+
+function makeCaret() {
+  const c = document.createElement("span");
+  c.className = "caret";
+  return c;
+}
+
+function renderCharsInto(container, target, committed, composing, status) {
+  container.textContent = "";
+  const comp = composing || "";
+  const caretPos = Math.min(target.length, committed.length + comp.length);
+  for (let i = 0; i < target.length; i++) {
+    if (i === caretPos) container.appendChild(makeCaret());
+    const span = document.createElement("span");
+    if (i < committed.length) {
+      span.className = status[i] === "wrong" ? "ch-wrong" : "ch-ok";
+      span.textContent = target[i];
+    } else if (i < committed.length + comp.length) {
+      span.className = "ch-composing";
+      span.textContent = comp[i - committed.length];
+    } else {
+      span.className = "ch-pending";
+      span.textContent = target[i];
+    }
+    container.appendChild(span);
+  }
+  if (caretPos >= target.length) container.appendChild(makeCaret());
+}
+
+function renderMirror(committed, composing, status) {
+  inputMirror.textContent = "";
+  if (!committed && !composing) {
+    const ph = document.createElement("span");
+    ph.className = "placeholder";
+    ph.textContent = "여기를 누르고 키보드로 입력하세요";
+    inputMirror.appendChild(ph);
+    inputMirror.appendChild(makeCaret());
+    return;
+  }
+  for (let i = 0; i < committed.length; i++) {
+    const s = document.createElement("span");
+    s.className = status[i] === "wrong" ? "bad" : "ok";
+    s.textContent = committed[i];
+    inputMirror.appendChild(s);
+  }
+  if (composing) {
+    const s = document.createElement("span");
+    s.className = "comp";
+    s.textContent = composing;
+    inputMirror.appendChild(s);
+  }
+  inputMirror.appendChild(makeCaret());
+}
+
+function renderPoem(snap, deck) {
+  poemBox.textContent = "";
+  const si = snap.segIndex;
+  for (let i = 0; i < deck.lines.length; i++) {
+    let lineEl = null;
+    if (i < si) {
+      lineEl = document.createElement("div");
+      lineEl.className = "poem-line done";
+      lineEl.textContent = deck.lines[i];
+    } else if (i === si) {
+      lineEl = document.createElement("div");
+      lineEl.className = "poem-line active";
+      renderCharsInto(lineEl, snap.target, snap.committed, snap.composing, snap.status);
+    } else if (i === si + 1) {
+      lineEl = document.createElement("div");
+      lineEl.className = "poem-line next";
+      lineEl.textContent = deck.lines[i];
+    }
+    if (lineEl) poemBox.appendChild(lineEl);
+  }
+  const remain = deck.lines.length - si - 2;
+  if (remain > 0) {
+    const more = document.createElement("div");
+    more.className = "poem-line next";
+    more.textContent = "… 외 " + remain + "줄";
+    poemBox.appendChild(more);
+  }
+}
+
+function renderWordQueue(snap) {
+  wordQueue.textContent = "";
+  const segs = app.wordQueue || [];
+  segs.forEach(function (w, i) {
+    const sp = document.createElement("span");
+    sp.textContent = w;
+    if (i < snap.segIndex) sp.className = "done";
+    else if (i === snap.segIndex) sp.className = "current";
+    wordQueue.appendChild(sp);
+  });
+}
+
+function updateChips(snap) {
+  deckChips.textContent = "";
+  if (!app.data || app.mode === "mental") {
+    deckChips.appendChild(makeChip("deckId: stress-defense · 🛡️ 멘탈 방어전", "amber"));
+    deckChips.appendChild(makeChip("스트레스 단어 " + stressPool().length + "개"));
+    return;
+  }
+  if (!app.current) return;
+  const deck = app.current.deck;
+  const si = snap ? snap.segIndex : 0;
+
+  if (app.mode === "short") {
+    deckChips.appendChild(makeChip("deckId: " + deck.deckId + " · " + deck.title, "amber"));
+    deckChips.appendChild(makeChip("문장 " + (app.current.index + 1) + " / " + app.current.total));
+    deckChips.appendChild(makeChip(app.current.item.category || "일상"));
+  } else if (app.mode === "word") {
+    const total = app.engine ? app.engine.segments.length : app.current.total;
+    deckChips.appendChild(makeChip("deckId: " + deck.deckId + " · " + (deck.emoji ? deck.emoji + " " : "") + deck.title, "amber"));
+    deckChips.appendChild(makeChip("낱말 " + Math.min(total, si + 1) + " / " + total));
+  } else if (app.mode === "long") {
+    const total = deck.lines.length;
+    deckChips.appendChild(makeChip("deckId: " + deck.deckId + " · " + deck.title + (deck.author ? " (" + deck.author + ")" : ""), "amber"));
+    deckChips.appendChild(makeChip("줄 " + Math.min(total, si + 1) + " / " + total));
+    deckChips.appendChild(makeChip(deck.licenseNote || "저작권 안전 텍스트", "", (deck.sourceRef || "") + (deck.checkedAt ? " · 확인일 " + deck.checkedAt : "")));
+  }
+}
+
+function renderTyping(snap) {
+  if (app.mode === "mental" || !snap) return;
+  renderMirror(snap.committed, snap.composing, snap.status);
+
+  if (app.mode === "short") {
+    typingTarget.hidden = false;
+    poemBox.hidden = true;
+    wordQueue.hidden = true;
+    typingTarget.classList.remove("word-target");
+    renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
+    typingHint.textContent = snap.needsFix
+      ? "빨간 글자가 남았어요. Backspace로 지우고 다시 입력하세요."
+      : "문장을 다 치면 결과 카드가 나타나요.";
+  } else if (app.mode === "word") {
+    typingTarget.hidden = false;
+    poemBox.hidden = true;
+    wordQueue.hidden = false;
+    typingTarget.classList.add("word-target");
+    renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
+    renderWordQueue(snap);
+    typingHint.textContent = snap.needsFix
+      ? "빨간 글자를 Backspace로 고쳐 주세요."
+      : "낱말을 끝까지 치면 다음 낱말로 넘어가요. 낱말 사이 공백은 건너뛰어요.";
+  } else if (app.mode === "long") {
+    typingTarget.hidden = true;
+    poemBox.hidden = false;
+    wordQueue.hidden = true;
+    renderPoem(snap, app.current.deck);
+    typingHint.textContent = snap.needsFix
+      ? "빨간 글자를 Backspace로 고쳐 주세요."
+      : "줄을 끝까지 치면 다음 줄로 넘어가요. 줄바꿈(Enter)은 눌러도 괜찮아요.";
+  }
+  typingHint.classList.toggle("warn", !!snap.needsFix);
+  updateChips(snap);
+}
+
+/* ---------------- 엔진 생성 / 이벤트 ---------------- */
+
+function handleEngineUpdate(snap) {
+  renderTyping(snap);
+  hud.update({ cpm: snap.cpm, accuracy: snap.accuracy, errors: snap.errors, combo: snap.combo });
+}
+
+function createTypingEngine(segments, meta) {
+  hideResult();
+  app.engineMeta = meta;
+  composer.reset("");
+  if (typeInput) typeInput.value = "";
+  app.engine = new TypingEngine({
+    input: typeInput,
+    segments: segments,
+    ignoreLeadingSpace: !!meta.ignoreLeadingSpace,
+    onUpdate: handleEngineUpdate,
+    onSegmentStart: function () { composer.reset(""); },
+    onComplete: handleTypingComplete
+  });
+}
+
+function loadShortItem() {
+  const decks = shortDecks();
+  if (!decks.length) return;
+  let deck = decks.find(function (d) { return d.deckId === app.variant.short; }) || decks[0];
+  app.variant.short = deck.deckId;
+  const n = deck.items.length;
+  if (!n) return;
+  app.shortIndex = ((app.shortIndex % n) + n) % n;
+  const item = deck.items[app.shortIndex];
+  app.current = { deck: deck, item: item, index: app.shortIndex, total: n };
+  createTypingEngine([item.text], {
+    mode: "short",
+    deckId: deck.deckId,
+    isCustomDeck: !!deck.isCustom,
+    ignoreLeadingSpace: false
+  });
+  updateChips(app.engine.snapshot());
+  rebuildDeckSelect();
+  focusTypingInputSoon();
+}
+
+function loadWordRound(sameOrder) {
+  const decks = wordDecks();
+  if (!decks.length) return;
+  let deck = decks.find(function (d) { return d.deckId === app.variant.word; }) || decks[0];
+  app.variant.word = deck.deckId;
+  if (!deck.items.length) return;
+  if (!app.wordQueue || sameOrder !== true || app.wordQueueDeck !== deck.deckId) {
+    app.wordQueue = shuffle(deck.items);
+    app.wordQueueDeck = deck.deckId;
+  }
+  app.current = { deck: deck, total: app.wordQueue.length };
+  createTypingEngine(app.wordQueue, {
+    mode: "word",
+    deckId: deck.deckId,
+    isCustomDeck: !!deck.isCustom,
+    ignoreLeadingSpace: true
+  });
+  updateChips(app.engine.snapshot());
+  rebuildDeckSelect();
+  focusTypingInputSoon();
+}
+
+function loadLongDeck() {
+  const decks = longDecks();
+  if (!decks.length) return;
+  let deck = decks.find(function (d) { return d.deckId === app.variant.long; }) || decks[0];
+  app.variant.long = deck.deckId;
+  app.current = { deck: deck, total: deck.lines.length };
+  createTypingEngine(deck.lines, {
+    mode: "long",
+    deckId: deck.deckId,
+    isCustomDeck: false,
+    ignoreLeadingSpace: false
+  });
+  updateChips(app.engine.snapshot());
+  rebuildDeckSelect();
+  focusTypingInputSoon();
+}
+
+function focusTypingInputSoon() {
+  if (app.mode === "mental") return;
+  if (isCoarsePointer()) return; // 모바일은 입력창을 탭할 때 OS 키보드가 열린다
+  globalThis.setTimeout(function () {
+    try {
+      typeInput.focus({ preventScroll: true });
+    } catch (e) {
+      typeInput.focus();
+    }
+  }, 0);
+}
+
+/* ---------------- 결과 카드 ---------------- */
+
+function formatDelta(current, base, suffix, digits) {
+  if (base == null) return { text: "첫 기록", cls: "flat" };
+  const diff = digits ? Number((current - base).toFixed(digits)) : Math.round(current - base);
+  const sign = diff > 0 ? "+" : "";
+  return { text: "직전 대비 " + sign + diff + suffix, cls: diff > 0 ? "" : diff < 0 ? "down" : "flat" };
+}
+
+function metricEl(label, value, deltaText, deltaClass) {
+  const box = document.createElement("div");
+  box.className = "result-metric";
+  const k = document.createElement("div");
+  k.className = "k";
+  k.textContent = label;
+  const v = document.createElement("div");
+  v.className = "v";
+  v.textContent = value;
+  const d = document.createElement("div");
+  d.className = "d" + (deltaClass ? " " + deltaClass : "");
+  d.textContent = deltaText;
+  box.appendChild(k);
+  box.appendChild(v);
+  box.appendChild(d);
+  return box;
+}
+
+function renderResultCard(meta, res, saved) {
+  resultTitle.textContent = meta.title;
+  resultSub.textContent = meta.sub;
+  resultGrid.textContent = "";
+
+  let cpmDelta;
+  if (saved.prevCpm == null) {
+    cpmDelta = { text: "첫 기록!", cls: "" };
+  } else if (saved.isBest) {
+    cpmDelta = { text: "🏆 신기록! (이전 최고 " + saved.prevBestCpm + ")", cls: "" };
+  } else {
+    const diff = res.cpm - saved.bestCpm;
+    cpmDelta = { text: "최고 대비 " + (diff > 0 ? "+" : "") + diff, cls: diff < 0 ? "down" : "flat" };
+  }
+  const accDelta = formatDelta(res.accuracy, saved.prevAccuracy, "%p", 1);
+
+  resultGrid.appendChild(metricEl("타수 (자소/분)", String(res.cpm), cpmDelta.text, cpmDelta.cls));
+  resultGrid.appendChild(metricEl("정확도", res.accuracy.toFixed(1) + "%", accDelta.text, accDelta.cls));
+  resultGrid.appendChild(metricEl("오타", String(res.errorCount), "최초 오타 1회 기준", "flat"));
+  resultGrid.appendChild(metricEl("최고 콤보", String(res.maxCombo), "연속 정타", "flat"));
+
+  // 버튼 구성
+  nextBtn.hidden = meta.mode === "mental";
+  nextBtn.textContent = meta.mode === "short" ? "다음 문장" : meta.mode === "word" ? "다음 낱말 판" : meta.mode === "long" ? "다음 작품" : "한 판 더";
+  retryBtn.textContent = "다시 도전";
+
+  resultCard.hidden = false;
+  resultAd.hidden = false;
+
+  if (meta.mode !== "mental") {
+    try {
+      resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) { /* noop */ }
+  }
+}
+
+function hideResult() {
+  resultCard.hidden = true;
+  resultAd.hidden = true;
+}
+
+function recordAndShow(meta, res) {
+  const saved = Storage.addRecord({
+    mode: meta.mode,
+    deckId: meta.deckId,
+    cpm: res.cpm,
+    accuracy: res.accuracy,
+    errorCount: res.errorCount,
+    streak: res.maxCombo,
+    sessionDuration: res.sessionDuration,
+    isCustomDeck: !!meta.isCustomDeck,
+    charErrors: res.charErrors,
+    score: typeof res.score === "number" ? res.score : undefined
+  });
+  app.lastResult = { meta: meta, res: res, saved: saved };
+  renderResultCard(meta, res, saved);
+}
+
+function handleTypingComplete(res) {
+  if (app.mode === "mental" || !app.current) return;
+  const deck = app.current.deck;
+  let meta;
+  if (app.mode === "short") {
+    meta = {
+      mode: "short",
+      deckId: deck.deckId,
+      isCustomDeck: !!deck.isCustom,
+      title: "단문 완료 · " + deck.title,
+      sub: "deckId: " + deck.deckId + " · 문장 " + (app.current.index + 1) + " / " + app.current.total
+    };
+  } else if (app.mode === "word") {
+    meta = {
+      mode: "word",
+      deckId: deck.deckId,
+      isCustomDeck: !!deck.isCustom,
+      title: "낱말 완료 · " + (deck.emoji ? deck.emoji + " " : "") + deck.title,
+      sub: "deckId: " + deck.deckId + " · 낱말 " + app.engine.segments.length + "개"
+    };
+  } else {
+    meta = {
+      mode: "long",
+      deckId: deck.deckId,
+      isCustomDeck: false,
+      title: "장문 완료 · " + deck.title,
+      sub: "deckId: " + deck.deckId + " · " + (deck.author || "") + (deck.licenseNote ? " · " + deck.licenseNote : "")
+    };
+  }
+  app.engineMeta = meta;
+  recordAndShow(meta, res);
+}
+
+/* ---------------- 모드 전환 ---------------- */
+
+function switchMode(mode) {
+  if (app.mode === "mental" && mode !== "mental" && app.mental) app.mental.stop();
+  app.mode = mode;
+  modeTabs.forEach(function (t) {
+    t.setAttribute("aria-pressed", String(t.dataset.mode === mode));
+  });
+  typingPanel.hidden = mode === "mental";
+  mentalPanel.hidden = mode !== "mental";
+  hideResult();
+  rebuildDeckSelect();
+  skipBtn.hidden = mode === "mental";
+  skipBtn.textContent = mode === "short" ? "다음 문장 ⏭" : mode === "word" ? "다음 낱말 ⏭" : "다음 작품 ⏭";
+
+  if (mode === "short") {
+    loadShortItem();
+  } else if (mode === "word") {
+    loadWordRound();
+  } else if (mode === "long") {
+    loadLongDeck();
+  } else if (mode === "mental") {
+    composer.reset("");
+    mdInput.value = "";
+    if (mdMirror) {
+      mdMirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치세요 — 완성하면 펑! 💥</span>';
+    }
+    hud.reset();
+    renderMentalOverlay("intro");
+    updateChips(null);
+    globalThis.requestAnimationFrame(function () {
+      if (app.mental) app.mental.resize();
+    });
+  }
+}
+
+/* ---------------- 멘탈 방어전 ---------------- */
+
+function renderMentalOverlay(state, result) {
+  if (!mdOverlay) return;
+  mdOverlay.textContent = "";
+  if (!state) {
+    mdOverlay.hidden = true;
+    return;
+  }
+  mdOverlay.hidden = false;
+
+  const card = document.createElement("div");
+  card.className = "md-overlay-card";
+  const title = document.createElement("h3");
+  const desc = document.createElement("p");
+  desc.className = "md-desc";
+
+  if (state === "intro") {
+    title.className = "md-title";
+    title.textContent = "🛡️ 멘탈 방어전";
+    desc.textContent =
+      "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 펑! 하고 터져요. " +
+      "20개를 날리면 스트레스 지수가 0%가 되고, 목숨은 3개 — 바닥에 닿으면 하나씩 줄어요. " +
+      "연속으로 날리면 콤보가 오르며 점수 배수가 ×2, ×3으로 올라갑니다.";
+  } else if (state === "cleared") {
+    title.className = "md-title big";
+    title.textContent = "오늘 하루, 잘 버텼다!";
+    desc.textContent =
+      "스트레스 0% 달성! 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
+      ((result && result.destroyed) || 0) + "개 · 최고 콤보 " + ((result && result.maxCombo) || 0);
+  } else {
+    title.className = "md-title";
+    title.textContent = "오늘은 여기까지…";
+    desc.textContent =
+      "스트레스가 마음을 다 덮었다. 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
+      ((result && result.destroyed) || 0) + "개. 내일 다시 버텨보자.";
+  }
+
+  const row = document.createElement("div");
+  row.className = "btn-row";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "action-btn primary";
+  btn.textContent = state === "intro" ? "시작하기" : "다시 도전";
+  btn.addEventListener("click", function () {
+    hideResult();
+    if (app.mental) app.mental.start();
+  });
+  row.appendChild(btn);
+
+  card.appendChild(title);
+  card.appendChild(desc);
+  card.appendChild(row);
+  mdOverlay.appendChild(card);
+
+  if (state !== "intro") {
+    try { btn.focus({ preventScroll: true }); } catch (e) { /* noop */ }
+  }
+}
+
+function handleMentalEnd(result) {
+  const meta = {
+    mode: "mental",
+    deckId: "stress-defense",
+    isCustomDeck: app.custom.stressWords.length > 0,
+    title: result.cleared ? "🛡️ 멘탈 방어전 클리어!" : "🛡️ 멘탈 방어전 종료",
+    sub: "점수 " + (result.score || 0).toLocaleString("ko-KR") + "점 · 격파 " + (result.destroyed || 0) + "개 · Lv." + (result.level || 1) + " · deckId: stress-defense"
+  };
+  recordAndShow(meta, result);
+}
+
+function initMental() {
+  app.mental = createMentalDefense({
+    canvas: mdCanvas,
+    wrap: mdCanvasWrap,
+    input: mdInput,
+    mirror: mdMirror,
+    els: {
+      stressText: $("mentalStressText"),
+      stressFill: $("mentalStressFill"),
+      lives: $("mentalLives"),
+      score: $("mentalScore"),
+      level: $("mentalLevel"),
+      combo: $("mentalCombo")
+    },
+    getPool: stressPool,
+    sound: { playBurst: Sound.playBurst, playMiss: Sound.playMiss, playClear: Sound.playClear },
+    showOverlay: renderMentalOverlay,
+    onStats: function (s) {
+      hud.update({ cpm: s.cpm, accuracy: s.accuracy, errors: s.errors, combo: s.combo });
+    },
+    onEnd: handleMentalEnd
+  });
+}
+
+/* ---------------- 물리 입력 처리 (이벤트 배선) ---------------- */
+
+function isTextEntry(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function wireTypingInput() {
+  typeInput.addEventListener("compositionstart", function () {
+    if (app.mode === "mental" || !app.engine) return;
+    app.engine.compositionStart();
+  });
+  typeInput.addEventListener("input", function (e) {
+    if (app.mode === "mental" || !app.engine) return;
+    if (e.isComposing || app.engine.isComposing) app.engine.updateComposition(typeInput.value);
+    else app.engine.handleInput(typeInput.value, false);
+  });
+  typeInput.addEventListener("compositionend", function () {
+    if (app.mode === "mental" || !app.engine) return;
+    app.engine.handleInput(typeInput.value, false);
+  });
+  typeInput.addEventListener("blur", function () {
+    // 포커스를 잃어도 조합 중이던 글자는 확정된 것으로 정리하지 않는다 (브라우저가 compositionend 를 보내 줌)
+  });
+}
+
+function handleVirtualKey(code) {
+  if (isModalOpen()) return;
+  Sound.playKey(code);
+
+  if (app.mode === "mental") {
+    if (!app.mental || !app.mental.isRunning()) return;
+    if (mdInput.value === "") composer.reset("");
+    composer.pressCode(code);
+    const st = composer.getState();
+    app.mental.setVirtualText(st.text, st.composingStart < st.text.length);
+    if (mdInput.value === "") composer.reset("");
+    return;
+  }
+
+  if (!app.engine || app.engine.finished) return;
+  const current = app.engine.committed + app.engine.composing;
+  if (composer.getState().text !== current) composer.reset(current);
+  composer.pressCode(code);
+  const st = composer.getState();
+  app.engine.setVirtualValue(st.text, st.composingStart);
+  if (typeInput.value === "") composer.reset("");
+}
+
+/* ---------------- 종료 요약: 버튼 ---------------- */
+
+function buildShareText() {
+  const last = app.lastResult;
+  if (!last) return "";
+  const m = last.meta;
+  const r = last.res;
+  const lines = [];
+  lines.push("[일단 눌러보는 타자] " + m.title);
+  let stat = m.deckId + " · 타수 " + r.cpm + " CPM · 정확도 " + Number(r.accuracy).toFixed(1) + "% · 오타 " + r.errorCount + " · 최고 콤보 " + r.maxCombo;
+  lines.push(stat);
+  if (typeof r.score === "number") lines.push("점수 " + r.score.toLocaleString("ko-KR") + "점" + (r.cleared ? " · 클리어!" : ""));
+  if (last.saved && last.saved.isBest && last.saved.prevCpm != null) lines.push("🏆 신기록!");
+  lines.push("#일단눌러보는타자 #타자연습");
+  return lines.join("\n");
+}
+
+function copyShareText() {
+  const text = buildShareText();
+  if (!text) return;
+  const done = function () {
+    toast("기록을 복사했어요! 쇼츠·댓글에 붙여 넣어 보세요.");
+    Sound.playUiTick();
+  };
+  const fallback = function () {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      done();
+    } catch (e) {
+      toast("복사에 실패했어요. 길게 눌러 직접 복사해 주세요.");
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else {
+    fallback();
+  }
+}
+
+function goNext() {
+  if (!app.data) return;
+  if (app.mode === "short") {
+    app.shortIndex += 1;
+    loadShortItem();
+  } else if (app.mode === "word") {
+    loadWordRound();
+  } else if (app.mode === "long") {
+    const decks = longDecks();
+    const i = decks.findIndex(function (d) { return d.deckId === app.variant.long; });
+    app.variant.long = decks[(i + 1) % decks.length].deckId;
+    loadLongDeck();
+  } else if (app.mode === "mental") {
+    hideResult();
+    if (app.mental) app.mental.start();
+  }
+}
+
+function retry() {
+  if (!app.data) return;
+  if (app.mode === "short") loadShortItem();
+  else if (app.mode === "word") loadWordRound(true);
+  else if (app.mode === "long") loadLongDeck();
+  else if (app.mode === "mental") {
+    hideResult();
+    if (app.mental) app.mental.start();
+  }
+}
+
+/* ---------------- 커스텀 덱 모달 ---------------- */
+
+function kindForType(type) {
+  if (type === "sentences") return "sentence";
+  if (type === "stressWords") return "stress";
+  return "word";
+}
+
+function setCustomFeedback(text, cls) {
+  customFeedback.textContent = text || "";
+  customFeedback.className = "custom-feedback" + (cls ? " " + cls : "");
+}
+
+function renderCustomList() {
+  customList.textContent = "";
+  const groups = [
+    { type: "sentences", title: "단문" },
+    { type: "words", title: "낱말" },
+    { type: "stressWords", title: "멘탈 단어" }
+  ];
+  let total = 0;
+  groups.forEach(function (g) {
+    const items = app.custom[g.type] || [];
+    if (!items.length) return;
+    total += items.length;
+    const t = document.createElement("div");
+    t.className = "custom-group-title";
+    t.textContent = g.title + " · " + items.length + "개";
+    customList.appendChild(t);
+    items.forEach(function (it) {
+      const row = document.createElement("div");
+      row.className = "custom-item";
+      const span = document.createElement("span");
+      span.textContent = it.text;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "삭제";
+      del.setAttribute("aria-label", it.text + " 삭제");
+      del.addEventListener("click", function () {
+        app.custom = Storage.removeCustomItem(g.type, it.id);
+        renderCustomList();
+        afterCustomChange();
+        setCustomFeedback("삭제했어요.", "ok");
+      });
+      row.appendChild(span);
+      row.appendChild(del);
+      customList.appendChild(row);
+    });
+  });
+  if (!total) {
+    const empty = document.createElement("div");
+    empty.className = "custom-empty";
+    empty.textContent = "아직 추가한 항목이 없어요. 위에 한 줄씩 적고 [추가]를 눌러 보세요.";
+    customList.appendChild(empty);
+  }
+}
+
+function setCustomType(type) {
+  app.customType = type;
+  customTypeBtns.forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.type === type));
+  });
+}
+
+function openCustomModal() {
+  app.lastOverlayFocus = document.activeElement;
+  customModal.hidden = false;
+  setCustomType(app.customType);
+  renderCustomList();
+  setCustomFeedback("", "");
+  globalThis.setTimeout(function () { customInput.focus(); }, 0);
+}
+
+function closeCustomModal() {
+  customModal.hidden = true;
+  if (app.lastOverlayFocus && app.lastOverlayFocus.focus) {
+    try { app.lastOverlayFocus.focus({ preventScroll: true }); } catch (e) { /* noop */ }
+  }
+}
+
+function handleCustomAdd() {
+  const type = app.customType;
+  const text = customInput.value;
+  const res = Filter.validateLines(text, { deckType: "default", kind: kindForType(type) });
+  let added = 0;
+  let lastErr = "";
+  res.accepted.forEach(function (value) {
+    const out = Storage.addCustomItem(type, value);
+    if (out.ok) added += 1;
+    else if (!lastErr) lastErr = out.error || "추가하지 못했어요.";
+  });
+  app.custom = Storage.loadCustomDecks();
+  customInput.value = res.keptText;
+
+  if (added > 0) {
+    setCustomFeedback(res.message, "ok");
+  } else if (res.rejected.length) {
+    setCustomFeedback(res.message, "err");
+  } else if (lastErr) {
+    setCustomFeedback(lastErr, "err");
+  } else {
+    setCustomFeedback(res.message, "err");
+  }
+
+  if (added > 0) {
+    renderCustomList();
+    afterCustomChange();
+  }
+}
+
+function afterCustomChange() {
+  if (!app.data) return;
+  const prevVariant = app.variant[app.mode];
+  rebuildDeckSelect();
+  const list = deckListFor(app.mode);
+  const stillValid = list.some(function (o) { return o.id === prevVariant; });
+  if (app.mode === "short" && (!stillValid || prevVariant === Storage.CUSTOM_DECK_IDS.sentences)) {
+    if (!stillValid) app.shortIndex = 0;
+    loadShortItem();
+  } else if (app.mode === "word" && (!stillValid || prevVariant === Storage.CUSTOM_DECK_IDS.words)) {
+    loadWordRound();
+  } else if (app.mode === "long" && !stillValid) {
+    loadLongDeck();
+  }
+  updateChips(app.engine && app.mode !== "mental" ? app.engine.snapshot() : null);
+}
+
+function exportCustomDecks() {
+  try {
+    const json = Storage.exportCustomDecksJSON();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "just-press-typing-custom-decks.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    globalThis.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast("커스텀 덱 JSON을 내보냈어요.");
+  } catch (e) {
+    toast("JSON 내보내기에 실패했어요.");
+  }
+}
+
+/* ---------------- 데이터 로딩 실패 안내 ---------------- */
+
+function showLoadError() {
+  typingPanel.hidden = false;
+  mentalPanel.hidden = true;
+  typingTarget.hidden = false;
+  poemBox.hidden = true;
+  wordQueue.hidden = true;
+  typingTarget.textContent = "데이터를 불러오지 못했어요. index.html을 파일로 직접 연 경우 브라우저가 data/*.json 읽기를 막습니다. 이 폴더에서 `python3 -m http.server 8080` 을 실행한 뒤 http://localhost:8080 으로 열어 주세요.";
+  typingHint.textContent = "";
+  deckChips.textContent = "";
+  deckChips.appendChild(makeChip("데이터 로딩 실패", "amber"));
+  skipBtn.hidden = true;
+  deckSelect.hidden = true;
+}
+
+/* ---------------- 정적 이벤트 배선 ---------------- */
+
+function wireStaticHandlers() {
+  themeBtn.addEventListener("click", function () {
+    const next = effectiveTheme() === "light" ? "dark" : "light";
+    app.settings = Storage.saveSettings({ theme: next });
+    applyTheme(next);
+  });
+
+  soundBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const mode = btn.dataset.sound;
+      app.settings = Storage.saveSettings({ sound: mode });
+      Sound.setSoundMode(mode);
+      applySoundUI(mode);
+      if (mode !== "off") Sound.playKey("KeyK");
+      focusTypingInputSoon();
+    });
+  });
+
+  hudBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const style = btn.dataset.hud;
+      app.settings = Storage.saveSettings({ hud: style });
+      applyHudUI(style);
+      focusTypingInputSoon();
+    });
+  });
+
+  modeTabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      switchMode(tab.dataset.mode);
+    });
+  });
+
+  deckSelect.addEventListener("change", function () {
+    app.variant[app.mode] = deckSelect.value;
+    if (app.mode === "short") {
+      app.shortIndex = 0;
+      loadShortItem();
+    } else if (app.mode === "word") {
+      loadWordRound();
+    } else if (app.mode === "long") {
+      loadLongDeck();
+    }
+  });
+
+  skipBtn.addEventListener("click", function () {
+    if (!app.data) return;
+    if (app.mode === "short") {
+      app.shortIndex += 1;
+      loadShortItem();
+    } else if (app.mode === "word") {
+      if (!app.engine || !app.engine.skipSegment()) loadWordRound();
+    } else if (app.mode === "long") {
+      if (!app.engine || !app.engine.skipSegment()) {
+        const decks = longDecks();
+        const i = decks.findIndex(function (d) { return d.deckId === app.variant.long; });
+        app.variant.long = decks[(i + 1) % decks.length].deckId;
+        loadLongDeck();
+      }
+    }
+    focusTypingInputSoon();
+  });
+
+  copyBtn.addEventListener("click", copyShareText);
+  nextBtn.addEventListener("click", goNext);
+  retryBtn.addEventListener("click", retry);
+
+  // 타이핑 영역 아무 곳이나 눌러도 숨김 input 으로 포커스
+  typingPanel.addEventListener("click", function (e) {
+    const tag = e.target && e.target.tagName;
+    if (tag === "BUTTON" || tag === "SELECT" || tag === "A" || tag === "INPUT" || tag === "TEXTAREA") return;
+    if (app.mode !== "mental" && typeInput) {
+      try { typeInput.focus({ preventScroll: true }); } catch (err) { typeInput.focus(); }
+    }
+  });
+
+  // 멘탈 방어전: 캔버스를 누르면 숨김 input 으로 포커스 (모바일 OS 키보드 열기)
+  mdCanvas.addEventListener("pointerdown", function () {
+    if (app.mental && app.mental.isRunning()) {
+      try { mdInput.focus({ preventScroll: true }); } catch (e) { mdInput.focus(); }
+    }
+  });
+
+  // 커스텀 덱 모달
+  customDeckBtn.addEventListener("click", openCustomModal);
+  customCloseBtn.addEventListener("click", closeCustomModal);
+  customModal.addEventListener("click", function (e) {
+    if (e.target === customModal) closeCustomModal();
+  });
+  customTypeBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setCustomType(btn.dataset.type);
+    });
+  });
+  customAddBtn.addEventListener("click", handleCustomAdd);
+  customExportBtn.addEventListener("click", exportCustomDecks);
+
+  window.addEventListener("keydown", function (e) {
+    if (isModalOpen()) {
+      if (e.key === "Escape") closeCustomModal();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target;
+    if (target && (target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+    if (e.code === "Tab" || e.code === "Escape") return;
+
+    const typing = app.mode !== "mental";
+    const active = document.activeElement;
+
+    if (active && active.tagName === "INPUT" && active !== typeInput && active !== mdInput) return;
+
+    if (typing && active !== typeInput) {
+      const tag = active ? active.tagName : "BODY";
+      if (tag === "BODY" || tag === "BUTTON") {
+        if (app.engine && !app.engine.finished) {
+          try { typeInput.focus({ preventScroll: true }); } catch (err) { typeInput.focus(); }
+        }
+      }
+    } else if (!typing && active !== mdInput) {
+      const tag = active ? active.tagName : "BODY";
+      if ((tag === "BODY" || tag === "BUTTON") && app.mental && app.mental.isRunning()) {
+        try { mdInput.focus({ preventScroll: true }); } catch (err) { mdInput.focus(); }
+      }
+    }
+
+    const nowActive = document.activeElement;
+    if (e.code === "Backspace" && nowActive !== typeInput && nowActive !== mdInput) {
+      e.preventDefault(); // 브라우저 뒤로가기 방지
+    }
+
+    if (kb) kb.pressVisual(e.code);
+    if (!e.repeat) Sound.playKeyThrottled(e.code);
+  });
+}
+
+/* ---------------- 초기화 ---------------- */
+
+async function loadData() {
+  const urls = ["data/sentences.json", "data/words.json", "data/stressWords.json", "data/longTexts.json"];
+  const results = await Promise.all(urls.map(function (u) {
+    return fetch(u).then(function (r) {
+      if (!r.ok) throw new Error(u + " → HTTP " + r.status);
+      return r.json();
+    });
+  }));
+  return { sentences: results[0], words: results[1], stress: results[2], longTexts: results[3] };
+}
+
+async function init() {
+  wireStaticHandlers();
+  wireTypingInput();
+
+  // 설정 복원
+  Sound.setSoundMode(app.settings.sound);
+  applySoundUI(app.settings.sound);
+  applyTheme(app.settings.theme);
+  applyHudUI(app.settings.hud);
+  hud.reset();
+
+  // 가상 키보드 (모바일은 기본 숨김)
+  kb = createKeyboard({
+    rowsEl: kbRows,
+    wrapEl: kbWrap,
+    toggleBtn: kbToggle,
+    onPress: handleVirtualKey,
+    onToggle: function (visible) {
+      app.settings = Storage.saveSettings({ keyboardVisible: visible });
+    }
+  });
+  const coarse = isCoarsePointer();
+  const initialVisible = app.settings.keyboardVisible === null ? !coarse : app.settings.keyboardVisible;
+  kb.setVisible(initialVisible);
+  kbToggle.setAttribute("aria-pressed", String(initialVisible));
+
+  try {
+    app.data = await loadData();
+  } catch (e) {
+    showLoadError();
+    return;
+  }
+
+  initMental();
+  switchMode("short");
+  focusTypingInputSoon();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}

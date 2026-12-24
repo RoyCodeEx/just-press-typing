@@ -1,0 +1,329 @@
+// engine.js — 타자 판정 엔진
+//  - 숨김 <input> 의 한글 IME 조합(compositionstart / update / end · isComposing) 처리
+//    · 조합 중 글자는 "입력 중"(파랑)으로만 표시하고, 음절 확정 시 정오 판정 (오타 깜빡임 방지)
+//    · 조합 글자가 목표 끝까지 정확히 닿으면(마지막 음절이 조합 중이어도) 그 자리에서 확정 판정
+//  - 오타 규칙: 오타가 확정된 자리에서 입력을 멈추고 빨간 표시 → Backspace 로 지우고 다시 입력
+//    · 같은 자리의 반복 오타는 최초 1회만 오타 수에 기록
+//  - 타수(CPM): 국내 표준 자소(타) 단위 — NFD 자소 1개 = 1타, 공백·문장부호·숫자도 1타
+//  - 정확도: 정타 확정 수 / (정타 확정 수 + 최초 오타 수)
+//  - 콤보/최고 콤보(스트릭), 글자별 오타 맵(charErrors, v2 예약 필드) 수집
+//  - 다중 구간(segments): 단문 1개 / 낱말 여러 개 / 장문 여러 줄을 한 판으로 이어서 측정
+
+export function countJamo(text) {
+  // NFD 자소 분해: 한글 음절 → 초성+중성(+종성), 그 외 문자(공백·기호·영숫자)는 1타
+  return Array.from(String(text == null ? "" : text).normalize("NFD")).length;
+}
+
+const MIN_ELAPSED_MS = 1200;
+const IGNORED_INPUT = /[\r\n\t]/g;
+
+export class TypingEngine {
+  /**
+   * @param {object} options
+   *   input               숨김 <input> 요소 (없어도 동작)
+   *   segments            구간 문자열 배열 (단문=문장 1개, 낱말=낱말 배열, 장문=줄 배열)
+   *   ignoreLeadingSpace  낱말 모드: 낱말 앞에 습관적으로 누른 공백 무시
+   *   onUpdate(snapshot)  매 입력마다
+   *   onCharCommit(info)  확정 글자마다 { index, char, expected, ok }
+   *   onSegmentComplete(index)  구간 완료 시
+   *   onSegmentStart(index)     다음 구간으로 넘어갈 때
+   *   onComplete(result)        마지막 구간 완료 시
+   */
+  constructor(options) {
+    const opts = options || {};
+    this.input = opts.input || null;
+    this.ignoreLeadingSpace = !!opts.ignoreLeadingSpace;
+    this.onUpdate = opts.onUpdate || function () {};
+    this.onCharCommit = opts.onCharCommit || function () {};
+    this.onSegmentComplete = opts.onSegmentComplete || function () {};
+    this.onSegmentStart = opts.onSegmentStart || function () {};
+    this.onComplete = opts.onComplete || function () {};
+    this.segments = Array.isArray(opts.segments) ? opts.segments.slice() : [];
+    this.reset(this.segments);
+  }
+
+  reset(segments) {
+    if (Array.isArray(segments)) this.segments = segments.slice();
+    this.segIndex = 0;
+    this.target = this.segments[0] || "";
+    this.committed = "";
+    this.composing = "";
+    this.status = new Array(this.target.length).fill("pending");
+    this.errorIdx = new Set();
+    this.stats = {
+      jamo: 0,
+      correct: 0,
+      errors: 0,
+      combo: 0,
+      maxCombo: 0,
+      startTime: 0,
+      endTime: 0,
+      charErrors: {}
+    };
+    this.isComposing = false;
+    this.finished = false;
+    if (this.input) this.input.value = "";
+    this.emitUpdate();
+  }
+
+  ensureStart() {
+    if (!this.stats.startTime) this.stats.startTime = Date.now();
+  }
+
+  getElapsedMs() {
+    if (!this.stats.startTime) return 0;
+    const end = this.stats.endTime || Date.now();
+    return Math.max(MIN_ELAPSED_MS, end - this.stats.startTime);
+  }
+
+  getCpm() {
+    if (!this.stats.startTime) return 0;
+    return Math.round(this.stats.jamo / (this.getElapsedMs() / 60000));
+  }
+
+  getAccuracy() {
+    const attempts = this.stats.correct + this.stats.errors;
+    if (!attempts) return 100;
+    return Math.round((this.stats.correct / attempts) * 1000) / 10;
+  }
+
+  snapshot() {
+    const lastWrong =
+      this.committed.length > 0 && this.status[this.committed.length - 1] === "wrong";
+    return {
+      segIndex: this.segIndex,
+      segmentsCount: this.segments.length,
+      target: this.target,
+      committed: this.committed,
+      composing: this.composing,
+      status: this.status,
+      cpm: this.getCpm(),
+      accuracy: this.getAccuracy(),
+      errors: this.stats.errors,
+      combo: this.stats.combo,
+      maxCombo: this.stats.maxCombo,
+      jamo: this.stats.jamo,
+      finished: this.finished,
+      needsFix: lastWrong
+    };
+  }
+
+  result() {
+    const end = this.stats.endTime || Date.now();
+    const start = this.stats.startTime || end;
+    return {
+      cpm: this.getCpm(),
+      accuracy: this.getAccuracy(),
+      errorCount: this.stats.errors,
+      maxCombo: this.stats.maxCombo,
+      sessionDuration: Math.max(0, end - start),
+      jamo: this.stats.jamo,
+      charErrors: Object.assign({}, this.stats.charErrors)
+    };
+  }
+
+  emitUpdate() {
+    this.onUpdate(this.snapshot());
+  }
+
+  syncInput(nextValue) {
+    if (!this.input) return;
+    const desired = typeof nextValue === "string" ? nextValue : this.committed;
+    if (this.input.value !== desired) this.input.value = desired;
+  }
+
+  /** 조합 글자가 목표의 남은 부분 전체를 정확히 덮는가 */
+  coversRemaining(rest) {
+    const remain = this.target.length - this.committed.length;
+    if (remain <= 0) return false;
+    if (rest.length < remain) return false;
+    return rest.slice(0, remain) === this.target.slice(this.committed.length);
+  }
+
+  /* ---------- IME 조합 ---------- */
+
+  compositionStart() {
+    if (this.finished) return;
+    this.isComposing = true;
+    this.ensureStart();
+  }
+
+  updateComposition(rawValue) {
+    if (this.finished) return;
+    this.isComposing = true;
+    const v = String(rawValue == null ? "" : rawValue).replace(IGNORED_INPUT, "");
+    if (v.length) this.ensureStart();
+    if (v.length < this.committed.length) {
+      this.deleteTo(v.length);
+    }
+    const rest = v.slice(this.committed.length);
+
+    // 마지막 음절이 아직 조합 중이어도, 목표 끝까지 정확히 닿으면 확정으로 판정한다
+    if (this.coversRemaining(rest)) {
+      this.composing = "";
+      this.gradeText(rest);
+      const advanced = this.checkSegmentEnd();
+      if (advanced) return;
+      this.syncInput();
+      this.emitUpdate();
+      return;
+    }
+
+    const remain = Math.max(0, this.target.length - this.committed.length);
+    // 조합 중 글자는 화면 표시용으로만 잘라 놓는다 (input.value 는 건드리지 않음)
+    this.composing = rest.slice(0, remain);
+    this.emitUpdate();
+  }
+
+  /** 조합 확정(또는 비조합 입력·삭제)된 input.value 를 처리 */
+  handleInput(rawValue, composing) {
+    if (this.finished) return;
+    const v = String(rawValue == null ? "" : rawValue).replace(IGNORED_INPUT, "");
+    if (composing) {
+      this.updateComposition(v);
+      return;
+    }
+    this.isComposing = false;
+    this.composing = "";
+
+    if (v.length < this.committed.length) {
+      this.deleteTo(v.length);
+      this.syncInput();
+      this.emitUpdate();
+      return;
+    }
+
+    let delta = v.slice(this.committed.length);
+    if (this.ignoreLeadingSpace && this.committed.length === 0) {
+      delta = delta.replace(/^\s+/, "");
+    }
+    if (delta.length === 0) {
+      this.syncInput();
+      this.emitUpdate();
+      return;
+    }
+    this.ensureStart();
+    this.gradeText(delta);
+    const advanced = this.checkSegmentEnd();
+    if (advanced) return;
+    this.syncInput();
+    this.emitUpdate();
+  }
+
+  /** 가상 키보드(클릭) 입력: 전체 텍스트와 "조합 중 음절 시작 위치"를 받는다 */
+  setVirtualValue(text, composingStart) {
+    if (this.finished) return;
+    const v = String(text == null ? "" : text).replace(IGNORED_INPUT, "");
+    if (v.length) this.ensureStart();
+    if (v.length < this.committed.length) {
+      this.deleteTo(v.length);
+    }
+    let start = typeof composingStart === "number" ? composingStart : v.length;
+    start = Math.max(this.committed.length, Math.min(start, v.length));
+
+    const previewRest = v.slice(this.committed.length);
+    if (this.coversRemaining(previewRest)) {
+      start = v.length; // 목표 끝까지 정확히 닿으면 남은 조합 글자도 확정으로 판정
+    }
+    const commitPart = v.slice(this.committed.length, start);
+    if (commitPart) {
+      this.gradeText(commitPart);
+      const advanced = this.checkSegmentEnd();
+      if (advanced) return;
+    }
+    const rest = v.slice(this.committed.length);
+    const remain = Math.max(0, this.target.length - this.committed.length);
+    this.composing = rest.slice(0, remain);
+    this.syncInput(this.committed + this.composing);
+    this.emitUpdate();
+  }
+
+  deleteTo(len) {
+    len = Math.max(0, Math.min(len, this.committed.length));
+    for (let i = this.committed.length - 1; i >= len; i--) {
+      this.status[i] = "pending";
+    }
+    this.committed = this.committed.slice(0, len);
+  }
+
+  gradeText(text) {
+    const chars = Array.from(text);
+    for (let k = 0; k < chars.length; k++) {
+      if (this.committed.length >= this.target.length) break;
+      const ch = chars[k];
+      const idx = this.committed.length;
+      const expected = this.target[idx];
+      this.committed += ch;
+      this.stats.jamo += countJamo(ch);
+      if (ch === expected) {
+        this.status[idx] = "ok";
+        this.stats.correct += 1;
+        this.stats.combo += 1;
+        if (this.stats.combo > this.stats.maxCombo) this.stats.maxCombo = this.stats.combo;
+        this.onCharCommit({ index: idx, char: ch, expected: expected, ok: true });
+      } else {
+        this.status[idx] = "wrong";
+        if (!this.errorIdx.has(idx)) {
+          this.errorIdx.add(idx);
+          this.stats.errors += 1;
+          this.stats.charErrors[expected] = (this.stats.charErrors[expected] || 0) + 1;
+        }
+        this.stats.combo = 0;
+        this.onCharCommit({ index: idx, char: ch, expected: expected, ok: false });
+        // 오타 자리에서 멈춘다: Backspace 로 지우고 다시 입력해야 이어서 진행
+        break;
+      }
+    }
+  }
+
+  checkSegmentEnd() {
+    if (this.finished) return false;
+    if (this.committed.length < this.target.length) return false;
+    for (let i = 0; i < this.status.length; i++) {
+      if (this.status[i] !== "ok") return false; // 빨간 글자를 Backspace 로 고쳐야 함
+    }
+    const doneIndex = this.segIndex;
+    this.onSegmentComplete(doneIndex);
+    if (doneIndex >= this.segments.length - 1) {
+      this.finish();
+      return true;
+    }
+    this.segIndex += 1;
+    this.target = this.segments[this.segIndex];
+    this.committed = "";
+    this.composing = "";
+    this.isComposing = false;
+    this.status = new Array(this.target.length).fill("pending");
+    this.errorIdx = new Set();
+    if (this.input) this.input.value = "";
+    this.onSegmentStart(this.segIndex);
+    this.emitUpdate();
+    return true;
+  }
+
+  /** 현재 구간 건너뛰기 (마지막 구간이면 false) */
+  skipSegment() {
+    if (this.finished) return false;
+    if (this.segIndex >= this.segments.length - 1) return false;
+    this.segIndex += 1;
+    this.target = this.segments[this.segIndex];
+    this.committed = "";
+    this.composing = "";
+    this.isComposing = false;
+    this.status = new Array(this.target.length).fill("pending");
+    this.errorIdx = new Set();
+    if (this.input) this.input.value = "";
+    this.onSegmentStart(this.segIndex);
+    this.emitUpdate();
+    return true;
+  }
+
+  finish() {
+    if (this.finished) return;
+    this.stats.endTime = Date.now();
+    this.finished = true;
+    if (this.input) this.input.value = "";
+    this.emitUpdate();
+    this.onComplete(this.result());
+  }
+}
