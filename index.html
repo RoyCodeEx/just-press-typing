@@ -155,17 +155,14 @@
         </div>
       </div>
 
-      <!-- 타이핑 모드 (단문 / 낱말 / 장문) -->
+      <!-- 타이핑 모드 (단문 / 낱말 / 장문) — 표시와 입력이 하나로 합쳐진 인라인 타자 영역 -->
       <div class="typing-panel" id="typingPanel">
         <div class="typing-target" id="typingTarget" aria-label="연습 문장"></div>
         <div class="poem-box" id="poemBox" hidden></div>
         <div class="word-queue" id="wordQueue" hidden></div>
 
-        <div class="type-input-bar" id="typeInputBar">
-          <div class="input-mirror" id="inputMirror" aria-hidden="true"></div>
-          <span class="chip input-chip" aria-hidden="true">한글 IME · 숨김 input</span>
-          <input id="typeInput" class="type-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="타자 입력 (여기를 누르고 키보드로 입력하세요)" />
-        </div>
+        <!-- 숨김 input: 한글 IME 조합 이벤트를 그대로 받는다. 화면의 타깃 박스 클릭 → 이 input 으로 포커스 -->
+        <input id="typeInput" class="type-input ime-hidden-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="타자 입력 (연습 화면을 누르고 키보드로 입력하세요)" />
 
         <div class="legend" aria-hidden="true">
           <span><i class="dot" style="background: var(--fg)"></i>정타</span>
@@ -201,12 +198,11 @@
         <div class="md-canvas-wrap" id="mdCanvasWrap">
           <canvas class="md-canvas" id="mentalCanvas" aria-label="멘탈 방어전 게임 화면. 떨어지는 스트레스 단어를 입력해 격파하세요."></canvas>
           <div class="md-overlay" id="mdOverlay" hidden></div>
-        </div>
-
-        <div class="type-input-bar md-input-bar" id="mdInputBar">
-          <div class="input-mirror" id="mdMirror" aria-hidden="true"></div>
-          <span class="chip input-chip" aria-hidden="true">한글 IME · 숨김 input</span>
-          <input id="mdInput" class="type-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="멘탈 방어전 입력 (화면을 누르고 떨어지는 단어를 입력하세요)" />
+          <!-- 캔버스 하단 가장자리에 붙은 컴팩트 한 줄 입력 리드아웃 (별도 입력창 상자 없음) -->
+          <div class="md-readout" id="mdReadout">
+            <div class="input-mirror md-mirror" id="mdMirror" aria-hidden="true"><span class="placeholder">단어를 따라 치고 Enter / Space로 펑! 💥</span></div>
+            <input id="mdInput" class="type-input md-ime-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="멘탈 방어전 입력 (화면을 누르고 떨어지는 단어를 입력하세요)" />
+          </div>
         </div>
       </div>
 
@@ -256,8 +252,8 @@
     </section>
 
     <p class="foot-note">
-      PC 에서는 실제 키보드로 바로 입력하면 소리 · 팝 애니메이션 · 속도계 바늘이 반응해요.<br />
-      모바일에서는 입력창을 누르면 기기 키보드가 열리고, 가상 키보드는 <strong>키보드 표시</strong>로 켤 수 있어요.
+      PC 에서는 화면을 누르거나 바로 키보드로 입력하면 소리 · 팝 애니메이션 · 속도계 바늘이 반응해요.<br />
+      모바일에서는 연습 화면(또는 멘탈 방어전 화면)을 누르면 기기 키보드가 열리고, 가상 키보드는 <strong>키보드 표시</strong>로 켤 수 있어요.
     </p>
   </div>
 

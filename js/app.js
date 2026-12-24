@@ -20,6 +20,7 @@ const hudBtns = Array.from(document.querySelectorAll(".hud-btn"));
 const hudSimple = $("hudSimple");
 const hudGauge = $("hudGauge");
 const modeTabs = Array.from(document.querySelectorAll(".mode-tab"));
+const stage = $("stage");
 const deckChips = $("deckChips");
 const deckSelect = $("deckSelect");
 const skipBtn = $("skipBtn");
@@ -28,8 +29,6 @@ const mentalPanel = $("mentalPanel");
 const typingTarget = $("typingTarget");
 const poemBox = $("poemBox");
 const wordQueue = $("wordQueue");
-const typeInputBar = $("typeInputBar");
-const inputMirror = $("inputMirror");
 const typeInput = $("typeInput");
 const typingHint = $("typingHint");
 const mdInput = $("mdInput");
@@ -295,6 +294,14 @@ function makeCaret() {
   return c;
 }
 
+function makeReadyBadge() {
+  const b = document.createElement("span");
+  b.className = "ready-badge";
+  b.setAttribute("role", "status");
+  b.textContent = "완료! Space / Enter";
+  return b;
+}
+
 function renderCharsInto(container, target, committed, composing, status) {
   container.textContent = "";
   const comp = composing || "";
@@ -317,31 +324,6 @@ function renderCharsInto(container, target, committed, composing, status) {
   if (caretPos >= target.length) container.appendChild(makeCaret());
 }
 
-function renderMirror(committed, composing, status) {
-  inputMirror.textContent = "";
-  if (!committed && !composing) {
-    const ph = document.createElement("span");
-    ph.className = "placeholder";
-    ph.textContent = "여기를 누르고 키보드로 입력하세요";
-    inputMirror.appendChild(ph);
-    inputMirror.appendChild(makeCaret());
-    return;
-  }
-  for (let i = 0; i < committed.length; i++) {
-    const s = document.createElement("span");
-    s.className = status[i] === "wrong" ? "bad" : "ok";
-    s.textContent = committed[i];
-    inputMirror.appendChild(s);
-  }
-  if (composing) {
-    const s = document.createElement("span");
-    s.className = "comp";
-    s.textContent = composing;
-    inputMirror.appendChild(s);
-  }
-  inputMirror.appendChild(makeCaret());
-}
-
 function renderPoem(snap, deck) {
   poemBox.textContent = "";
   const si = snap.segIndex;
@@ -353,8 +335,9 @@ function renderPoem(snap, deck) {
       lineEl.textContent = deck.lines[i];
     } else if (i === si) {
       lineEl = document.createElement("div");
-      lineEl.className = "poem-line active" + (snap.ready ? " ready" : "");
+      lineEl.className = "poem-line active" + (snap.ready && !snap.finished ? " ready" : "");
       renderCharsInto(lineEl, snap.target, snap.committed, snap.composing, snap.status);
+      if (snap.ready && !snap.finished) lineEl.appendChild(makeReadyBadge());
     } else if (i === si + 1) {
       lineEl = document.createElement("div");
       lineEl.className = "poem-line next";
@@ -415,21 +398,21 @@ function updateChips(snap) {
 
 function renderTyping(snap) {
   if (app.mode === "mental" || !snap) return;
-  renderMirror(snap.committed, snap.composing, snap.status);
 
   const ready = !!snap.ready && !snap.finished;
   const isLastSegment = snap.segIndex >= snap.segmentsCount - 1;
-  if (typeInputBar) typeInputBar.classList.toggle("ready", ready);
   typingPanel.classList.toggle("is-ready", ready);
   typingHint.classList.toggle("ready", ready);
+  typingTarget.classList.toggle("done-target", ready);
+  poemBox.classList.toggle("done-target", ready);
 
   if (app.mode === "short") {
     typingTarget.hidden = false;
     poemBox.hidden = true;
     wordQueue.hidden = true;
     typingTarget.classList.remove("word-target");
-    typingTarget.classList.toggle("done-target", ready);
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
+    if (ready) typingTarget.appendChild(makeReadyBadge());
     typingHint.textContent = ready
       ? (isLastSegment
           ? "문장 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
@@ -442,8 +425,8 @@ function renderTyping(snap) {
     poemBox.hidden = true;
     wordQueue.hidden = false;
     typingTarget.classList.add("word-target");
-    typingTarget.classList.toggle("done-target", ready);
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
+    if (ready) typingTarget.appendChild(makeReadyBadge());
     renderWordQueue(snap);
     typingHint.textContent = ready
       ? (isLastSegment
@@ -482,9 +465,10 @@ function createTypingEngine(segments, meta) {
   clearImeTail();
   composer.reset("");
   if (typeInput) typeInput.value = "";
-  if (typeInputBar) typeInputBar.classList.remove("ready");
-  typingHint.classList.remove("ready");
+  typingHint.classList.remove("ready", "warn");
+  typingPanel.classList.remove("is-ready");
   typingTarget.classList.remove("done-target");
+  poemBox.classList.remove("done-target");
   app.engine = new TypingEngine({
     input: typeInput,
     segments: segments,
@@ -561,15 +545,25 @@ function loadLongDeck() {
   focusTypingInputSoon();
 }
 
+function setTypingFocus(on) {
+  if (typingPanel && typingPanel.classList) typingPanel.classList.toggle("is-focused", !!on);
+}
+
+function focusTypingInput() {
+  if (!typeInput) return;
+  try {
+    typeInput.focus({ preventScroll: true });
+  } catch (e) {
+    typeInput.focus();
+  }
+  setTypingFocus(true);
+}
+
 function focusTypingInputSoon() {
   if (app.mode === "mental") return;
-  if (isCoarsePointer()) return; // 모바일은 입력창을 탭할 때 OS 키보드가 열린다
+  if (isCoarsePointer()) return; // 모바일은 화면을 탭할 때 OS 키보드가 열린다
   globalThis.setTimeout(function () {
-    try {
-      typeInput.focus({ preventScroll: true });
-    } catch (e) {
-      typeInput.focus();
-    }
+    focusTypingInput();
   }, 0);
 }
 
@@ -702,9 +696,9 @@ function switchMode(mode) {
   typingPanel.hidden = mode === "mental";
   typingPanel.classList.remove("is-ready");
   mentalPanel.hidden = mode !== "mental";
-  if (typeInputBar) typeInputBar.classList.remove("ready");
   typingHint.classList.remove("ready", "warn");
   typingTarget.classList.remove("done-target");
+  poemBox.classList.remove("done-target");
   hideResult();
   rebuildDeckSelect();
   skipBtn.hidden = mode === "mental";
@@ -720,7 +714,7 @@ function switchMode(mode) {
     composer.reset("");
     mdInput.value = "";
     if (mdMirror) {
-      mdMirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치고 Enter / Space로 펑! 💥</span>';
+      mdMirror.innerHTML = '<span class="placeholder">단어를 따라 치고 Enter / Space로 펑! 💥</span>';
       if (mdMirror.classList) mdMirror.classList.remove("locked");
     }
     hud.reset();
@@ -821,6 +815,7 @@ function initMental() {
     getPool: stressPool,
     sound: { playBurst: Sound.playBurst, playMiss: Sound.playMiss, playClear: Sound.playClear },
     showOverlay: renderMentalOverlay,
+    isModalOpen: isModalOpen,
     onStats: function (s) {
       hud.update({ cpm: s.cpm, accuracy: s.accuracy, errors: s.errors, combo: s.combo });
     },
@@ -909,7 +904,11 @@ function wireTypingInput() {
     advanceFromReady(composing);
   });
   typeInput.addEventListener("blur", function () {
+    setTypingFocus(false);
     // 포커스를 잃어도 조합 중이던 글자는 확정된 것으로 정리하지 않는다 (브라우저가 compositionend 를 보내 줌)
+  });
+  typeInput.addEventListener("focus", function () {
+    setTypingFocus(true);
   });
   // 멘탈 방어전 입력창도 같은 입력 언어 감지(한글 조합 시작 → 한글 키보드)
   mdInput.addEventListener("compositionstart", function () {
@@ -1294,17 +1293,17 @@ function wireStaticHandlers() {
   nextBtn.addEventListener("click", goNext);
   retryBtn.addEventListener("click", retry);
 
-  // 타이핑 영역 아무 곳이나 눌러도 숨김 input 으로 포커스
-  typingPanel.addEventListener("click", function (e) {
-    const tag = e.target && e.target.tagName;
-    if (tag === "BUTTON" || tag === "SELECT" || tag === "A" || tag === "INPUT" || tag === "TEXTAREA") return;
-    if (app.mode !== "mental" && typeInput) {
-      try { typeInput.focus({ preventScroll: true }); } catch (err) { typeInput.focus(); }
-    }
-  });
+  // 타깃 스테이지 아무 곳이나 눌러도 숨김 input 으로 포커스 (표시 = 입력이 하나로 합쳐진 인라인 영역)
+  if (stage) {
+    stage.addEventListener("click", function (e) {
+      const tag = e.target && e.target.tagName;
+      if (tag === "BUTTON" || tag === "SELECT" || tag === "A" || tag === "INPUT" || tag === "TEXTAREA") return;
+      if (app.mode !== "mental" && typeInput) focusTypingInput();
+    });
+  }
 
-  // 멘탈 방어전: 캔버스를 누르면 숨김 input 으로 포커스 (모바일 OS 키보드 열기)
-  mdCanvas.addEventListener("pointerdown", function () {
+  // 멘탈 방어전: 캔버스(하단 리드아웃 포함)를 누르면 숨김 input 으로 포커스 (모바일 OS 키보드 열기)
+  mdCanvasWrap.addEventListener("pointerdown", function () {
     if (app.mental && app.mental.isRunning()) {
       try { mdInput.focus({ preventScroll: true }); } catch (e) { mdInput.focus(); }
     }
@@ -1325,12 +1324,12 @@ function wireStaticHandlers() {
   customExportBtn.addEventListener("click", exportCustomDecks);
 
   window.addEventListener("keydown", function (e) {
+    // 한/영 상태 감지: 영문 키 → English 키캡, 한/영 키(Lang1/HangulMode/AltRight/KanaMode 등) → 즉시 토글
+    if (kb) kb.handleKeyEvent(e, "down");
     if (isModalOpen()) {
       if (e.key === "Escape") closeCustomModal();
       return;
     }
-    // 한/영 상태 감지: 영문 키 → English 키캡, 한/영 키(Lang1/HangulMode/AltRight) → 즉시 토글
-    if (kb) kb.handleKeyEvent(e);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target;
     if (target && (target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
@@ -1415,6 +1414,11 @@ function wireStaticHandlers() {
 
     if (kb) kb.pressVisual(e.code);
     if (!e.repeat) Sound.playKeyThrottled(e.code);
+  });
+
+  // keydown 이 OS/브라우저에서 억제된 한/영 키는 keyup 에서 폴백 토글한다 (중복 토글은 keyboard.js 가 방지)
+  window.addEventListener("keyup", function (e) {
+    if (kb) kb.handleKeyEvent(e, "up");
   });
 }
 

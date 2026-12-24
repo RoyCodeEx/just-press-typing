@@ -36,16 +36,18 @@
 ### 3-1. 단문 연습
 - 덱의 문장 **전체(15문장 등)를 한 판**으로 이어서 연습한다. 진행 칩·힌트에 `문장 3 / 15` 처럼 현재 위치를 보여 준다. `다음 문장` 건너뛰기 / `다시 도전` / 드롭다운으로 덱 변경(`40대 일상 단문` / `내 커스텀 단문`).
 - 문장을 모두 정확히 입력하면 완료(ready) 상태가 되고, `Space` 또는 `Enter` 로 다음 문장으로 넘어간다. **마지막 문장에서 `Space`/`Enter` 를 누르면** 맑은 완료 알림음('띵')과 함께 결과 카드가 나타난다(문장 1개마다 결과 카드가 먼저 뜨지 않는다).
+- **인라인 표시**: 별도 입력창 상자(`.type-input-bar`) 없이 `#typingTarget` 박스 안에서 정타(밝음)·오타(빨강 + 물결 밑줄 + 옅은 배경)·조합 중(파랑)·대기(흐림)와 캐럿가 그려지고, 완료 시 타깃 박스가 초록빛으로 맥박치며 `완료! Space / Enter` 배지가 붙는다.
 
 ### 3-2. 낱말 연습
 - 덱의 낱말을 **무작위 순서**로 한 판(덱 전체 10~12개) 진행한다. 진행 칩·힌트에 `낱말 4 / 10` 을 보여 준다.
 - 낱말을 끝까지 치면 완료(ready) 상태가 되고, `Space` 또는 `Enter` 로 다음 낱말로 넘어간다. **낱말 앞의 공백은 무시**한다(습관적으로 누른 스페이스 대응).
 - 덱의 **모든 낱말**을 마치면 그때 판이 끝나며(무한 반복하지 않는다) 결과 카드(타수·정확도·오타·최고 콤보·최고/직전 대비)가 나타난다. 결과 카드 `Enter`/`다음 낱말 덱` 은 **다음 덱**으로 이동하고, `다시 도전` 은 같은 덱을 다시 시작한다.
+- 인라인 표시는 단문과 같다(타깃 박스 안에서 바로 입력, 완료 시 초록 테두리 맥박 + `완료! Space / Enter` 배지).
 
 ### 3-3. 장문 연습
 - 작품의 줄(`lines`)을 한 줄씩 차례로 입력한다. 줄을 끝까지 치면 완료(ready) 상태가 되고, `Space` 또는 `Enter` 로 다음 줄로 넘어간다. 진행 칩·힌트에 `줄 3 / 16` 을 보여 준다.
 - `Space`/`Enter` 는 완료 상태에서 `preventDefault()` 로 기본 동작(공백·줄바꿈 삽입)을 막고, 다음 줄 첫 글자 앞에 공백이 스며들지 않는다(IME/모바일 잔여 공백도 엔진이 제거).
-- `Enter`/줄바꿈 입력은 글자로 취급하지 않는다(완료 상태에서만 진행 키). 활성 줄은 왼쪽 액센트 바(완료 시 초록빛), 완료 줄은 ✓ 와 흐린 색, 다음 줄은 반투명으로 보여 준다.
+- `Enter`/줄바꿈 입력은 글자로 취급하지 않는다(완료 상태에서만 진행 키). 활성 줄은 왼쪽 액센트 바(완료 시 초록빛), 완료 줄은 ✓ 와 흐린 색, 다음 줄은 반투명으로 보여 준다. 활성 줄 안에서 정타·오타·조합·캐럿가 인라인으로 그려지고, 완료 시 `#poemBox` 가 초록빛으로 맥박치며 활성 줄에 `완료! Space / Enter` 배지가 붙는다.
 - 마지막 줄에서 `Space`/`Enter` 를 누르면 완료 알림음('띵')과 함께 결과 카드가 나타난다.
 - 저작권 메타: 각 덱에 `licenseNote`, `sourceRef`, `checkedAt` 필수. 칩의 `title`(툴팁)에도 출처·확인일을 노출한다.
   - 애국가(1~4절) — `author: "작사 미상(공공저작물)"`
@@ -70,8 +72,10 @@
   3. **스트레스 지수 게이지** — 상단 `100% → 0%`, 0% 달성 시 클리어 연출(골드 축포 + 오버레이)
   4. **콤보 진화** — 연속 격파 시 파편·콤보 배지 색이 **앰버 → 네온 오렌지 → 골드**, 점수 배수 `×1 → ×2(콤보 5+) → ×3(콤보 10+)`. 점수 = `(100 + 글자수×20) × 배수`
 - **입력**: 숨김 `<input>`(한글 IME) 사용. 떨어지는 단어와 **정확히 일치하는 입력이 되면 락온(앰버/골드 타깃 글로우 + 바깥 조준선 + `Enter / Space!` 캡션)**으로 표시하고, 그 상태에서 **`Enter` 또는 `Space` 를 눌러야** 격파된다(파편 폭발·효과음·점수·스트레스 감소·콤보 증가). 타자만으로 자동 격파되지 않는다. `Space` 는 `preventDefault()` 로 입력창에 공백을 남기지 않는다(물리 키보드·가상 키보드 모두).
+- **하단 컴팩트 리드아웃**: 별도 입력창 상자(`.type-input-bar`/`.md-input-bar`)를 두지 않고, `#mdCanvasWrap` 캔버스의 하단 가장자리(`.md-readout`)에 한 줄 입력 미러(`#mdMirror`)와 숨김 `#mdInput` 을 붙인다. 바닥선은 리드아웃 높이(`FLOOR_INSET 42px`)만큼 위에 그린다. 모바일 키보드가 올라와도 게임 화면이 밀리지 않는다.
+- **IME 꼬리 정리(마지막 음절 잔류 버그 방지)**: 마지막 음절이 조합 중인 상태(`준비물` → `물` 이 IME 조합 버퍼에 있는 상태)에서 `Enter`/`Space` 로 격파하면 ① `preventDefault()` ② 내부 `typed`/`composing` 즉시 비움 ③ OS IME 조합 세션 강제 종료(`blur()` → `value=""` → `setTimeout` 다음 틱에 `value=""` + 제출 직전 입력창에 포커스가 있었고 Mental Defense 가 running 이며 모달이 없을 때만 `focus({preventScroll:true})`) ④ **IME 꼬리 억제 창**(450ms)을 열어 뒤따르는 `compositionend`/`input`(예: `물`)을 무시하고 다시 들어온 글자도 `input.value=""` 로 지운다. 억제 창은 시간이 지나거나, 새 `compositionstart` · 다른 키 입력 · 가상 키보드 입력이 오면 해제된다.
 - 확정된 값이 어떤 단어의 앞부분도 아니면 놓친 입력(오타 +1, 콤보 리셋)으로 처리하고 입력을 비운다.
-- **모바일**: 캔버스를 누르면 숨김 input 이 포커스되어 기기 키보드가 열린다. 가상 키보드 클릭도 지원하며, 가상 키보드의 `Enter`/`Space` 도 락온 단어를 격파한다.
+- **모바일**: 캔버스(하단 리드아웃 포함)를 누르면 숨김 input 이 포커스되어 기기 키보드가 열린다. 가상 키보드 클릭도 지원하며, 가상 키보드의 `Enter`/`Space` 도 락온 단어를 격파한다.
 - **정확도**: `격파 수 ÷ (격파 수 + (놓친 입력 + 바닥에 떨어뜨린 단어)) × 100`.
 
 ## 4. 디자인 토큰 & 타이포그래피
@@ -115,7 +119,8 @@
 - **입력 언어 표시·전환 (`ko` ↔ `en`)**: 키보드 헤더의 **`[한글]` / `[ENG]` 배지**(`#kbLangBadge`, `data-lang`, `aria-live`)와 `한/영` 키 하이라이트(`.lang-key.lang-en`)로 현재 상태를 한눈에 보여 준다. 기본값은 `ko`. 감지 규칙:
   - 물리 `keydown`: `Ctrl/Meta/Alt` 없는 ASCII 영문 글자(`e.key` a–z/A–Z) → `en`. 한글(`[ㄱ-ㅎㅏ-ㅣ가-힣]`) → `ko`.
   - `compositionstart` 또는 입력 텍스트에 한글 포함 → `ko`.
-  - `Lang1` / `HangulMode` / `AltRight`(PC 한/영 키) → 즉시 `ko ↔ en` 토글. 가상 키보드의 `한/영` 키 클릭도 같은 토글.
+  - **한/영 전환 키 → 누르는 즉시(`keydown`) `ko ↔ en` 토글** (`isLangToggleEvent`): `e.code` `Lang1` · `HangulMode` · `AltRight` · `KanaMode`, `e.key` `HangulMode` · `KanjiMode`, `e.key === "Process"` + `e.keyCode`/`which === 21`, `e.keyCode === 229` && `e.code === "AltRight"`. 토글과 동시에 배지·키캡·`한/영` 키 하이라이트·`kbWrap[data-input-lang]` 이 바로 갱신되고 `한/영` 가상 키가 눌림 애니메이션을 낸다.
+  - **`keyup` 폴백 + 중복 토글 가드**: 일부 브라우저/OS 는 `HangulMode`/`Lang1` 의 `keydown` 을 억제하고 `keyup` 만 보낸다. `window` 의 `keyup` 도 `keyboard.js` 로 보내 `keydown` 없이 온 `keyup` 이면 그때 토글한다. `keydown` 에서 이미 토글한 같은 누름의 `keyup` 은 눌림 해제만 하고 다시 토글하지 않는다(`heldToggleKey`). 같은 키의 중복 `keydown`(500ms 이내)·중복 `keyup`(120ms 이내)도 무시한다. 가상 키보드의 `한/영` 키 클릭도 같은 토글.
   - 브라우저는 첫 키 입력 전 OS IME 초기 상태를 읽을 수 없어 기본 `ko` 로 시작한다(README 명시).
 - 키보드 크기: 컨테이너 `.kb-rows` `max-width: 720px` 중앙 정렬, 행 간격 8px, 키캡 높이 48px · 일반 키 최대 56px · 넓은 키 92px · Space 300px 로 데스크톱에서 균형 잡히게 배치. 모바일에서는 가로 스크롤.
 - 가상 키 클릭(`pointerdown`, 기본동작 차단으로 숨김 input 포커스 유지)은 간단한 두벌식 자모 조합기로 음절을 만들어 엔진에 `setVirtualValue(text, composingStart)` 로 전달한다(겹모음·겹받침 결합/분리 지원). 영문 모드에서는 해당 키의 영문 글자를 그대로 붙인다(`pressChar`).
@@ -142,12 +147,12 @@
 ## 9. 입력 판정 규칙 (`js/engine.js`)
 
 ### 9-1. 한글 IME 조합
-- 숨김 `<input>` 이 `compositionstart / compositionupdate(input, isComposing=true) / compositionend` 를 그대로 받는다.
+- 숨김 `<input>` 이 `compositionstart / compositionupdate(input, isComposing=true) / compositionend` 를 그대로 받는다. 낱말·단문·장문 모두 별도 입력창 상자 없이 타깃 박스(`#typingTarget` / `#poemBox` 활성 줄) 안에 인라인으로 표시한다.
 - **조합 중 글자는 표시용으로만** `ch-composing`(파랑 · "입력 중")으로 보여 주고 판정하지 않는다 → 오타 깜빡임 방지.
 - **음절 확정 시** 판정: 조합이 끝나(공백·문장부호·비한글 입력) `input` 값이 확정되면 확정된 글자를 목표와 비교한다.
 - **마지막 조합 자동 확정 + 완료(ready)**: 조합 글자가 목표의 남은 부분을 정확히 덮으면(줄 끝이 조합 중인 채로 남는 경우) 그 자리에서 확정으로 판정하고 **완료(ready) 상태**로 들어간다. 이때 다음 구간으로 자동 이동하지 않고 `input.value` 도 비우지 않는다(조합 중인 IME 를 보호).
-- **명시적 진행**: 완료 상태에서 `Space`/`Enter`(물리·가상 키보드)를 눌러야 다음 구간으로 가거나 마지막이면 판이 끝난다(결과 카드). 완료 순간 타수 타이머를 일시정지해 대기 시간이 CPM 을 깎지 않는다.
-- **IME 잔여물 가드**: 완료 상태에서 IME 조합 중 `Space`/`Enter` 로 진행하면 `input.value` 를 바로 지우지 않고(`advance({keepInput:true})`), 뒤따라오는 `compositionend`/`input` 잔여 텍스트를 버린 뒤 비운다. 이로써 기존 자동 이동 시 발생하던 `알알림장` / `알림림장` 중복 입력을 막는다.
+- **명시적 진행**: 완료 상태에서 `Space`/`Enter`(물리·가상 키보드)를 눌러야 다음 구간으로 가거나 마지막이면 판이 끝난다(결과 카드). 완료 순간 타수 타이머를 일시정지해 대기 시간이 CPM 을 깎지 않는다. 완료 시 타깃 박스(`.typing-target.done-target` / `.poem-box.done-target`)가 초록 테두리로 맥박치고(`readyPulse`), 타깃 문자열 안에 `완료! Space / Enter` 인라인 배지(`.ready-badge`)가 붙는다.
+- **IME 잔여물 가드**: 완료 상태에서 IME 조합 중 `Space`/`Enter` 로 진행하면 `input.value` 를 바로 지우지 않고(`advance({keepInput:true})`), 뒤따라오는 `compositionend`/`input` 잔여 텍스트를 버린 뒤 비운다. 이로써 기존 자동 이동 시 발생하던 `알알림장` / `알림림장` 중복 입력을 막는다. 멘탈 방어전은 §3-4 의 별도 꼬리 억제 창(강제 blur + 450ms 창)으로 `물` 잔류를 막는다.
 - **새 구간 앞 공백 방어**: 모든 타이핑 모드가 `ignoreLeadingSpace` 로 새 구간(`committed.length === 0`) 첫 글자 앞 공백을 `handleInput` · `updateComposition` · `setVirtualValue` 에서 제거한다. `Space` 진행 직후 IME/모바일 키보드가 공백을 한 번 더 보내도 첫 글자가 오타로 찍히지 않는다.
 - 조합 중 백스페이스는 조합 글자만 줄이고, 확정 글자까지 지워지면 그 글자의 상태를 `pending` 으로 되돌린다.
 - 입력값이 목표 길이를 넘으면 초과분은 버리고 `input.value` 를 확정 부분으로 맞춘다. `\r\n\t` 는 무시.
@@ -231,11 +236,13 @@
 
 ## 12. 접근성 · 모바일
 
-- 모드 탭·토글 버튼은 `aria-pressed`, 모달은 `role="dialog" aria-modal="true" aria-labelledby`, 오버레이는 버튼에 포커스, 상태 안내는 `role="status" aria-live="polite"`(힌트·토스트·커스텀 피드백).
-- 숨김 `<input>` 은 `aria-label` 을 갖고, 시각적 미러(`input-mirror`)는 `aria-hidden="true"`.
+- 모드 탭·토글 버튼은 `aria-pressed`, 모달은 `role="dialog" aria-modal="true" aria-labelledby`, 오버레이는 버튼에 포커스, 상태 안내는 `role="status" aria-live="polite"`(힌트·토스트·커스텀 피드백·완료 배지).
+- 숨김 `<input>` 은 `aria-label` 을 갖고, 멘탈 방어전 미러(`#mdMirror`)는 `aria-hidden="true"`.
+- **인라인 포커스**: 타깃 스테이지(`#stage` — 타깃 박스·시문 박스·낱말 큐·범례·힌트) 아무 곳을 탭/클릭하면 숨김 `#typeInput` 으로 포커스된다(버튼·셀렉트·링크·input/textarea 제외). 포커스된 동안 `.typing-panel.is-focused` 가 붙어 타깃 박스(`#typingTarget` / `#poemBox`)에 은은한 액센트 포커스 링(`box-shadow: 0 0 0 3px var(--accent-soft)`)이 보인다. 완료(초록 테두리) 상태가 포커스 링보다 우선한다.
 - `:focus-visible` 2px 액센트 아웃라인. 터치 대상 최소 38–46px.
-- 모바일: `viewport-fit=cover`, 하단 `env(safe-area-inset-bottom)` 패딩, OS 키보드 자동 확대 방지를 위해 input `font-size: 16px`.
-- 레이아웃 폭 ≤640px 에서 HUD 2×2, 캔버스 높이 300px, 가상 키보드 기본 숨김.
+- 모바일: `viewport-fit=cover`, 하단 `env(safe-area-inset-bottom)` 패딩(`body`, `.wrap`, `.toast`), OS 키보드 자동 확대 방지를 위해 input `font-size: 16px`.
+- 레이아웃 폭 ≤640px 에서 HUD 2×2, 캔버스 높이 280px, 가상 키보드 기본 숨김, 타깃·시문 간격·패딩을 좌밀하게 조정. 좁은 모바일(≤400px, 360~390px 기기)에서는 `.wrap` 간격 12px·타깃 최소 높이 58px·시문 최소 높이 92px·캔버스 256px·배지 11px 로 줄여 모바일 키보드가 올라와도 타깃·HUD 가 화면 안에 남도록 한다.
+- 별도 입력창 상자(`.type-input-bar`) 제거로 수직 리듬이 줄었다: 타깃(또는 시문·낱말 큐) + 범례 + 힌트 + 모드 탭만 남는다. 멘탈 방어전은 캔버스 하단 가장자리의 한 줄 리드아웃(`.md-readout`)만 사용한다.
 
 ## 13. 저작권 및 브랜딩 체크리스트
 
@@ -272,7 +279,17 @@ just-press-typing/
     └── app.js
 ```
 
-## 15. v2 백로그
+## 15. 멀티플랫폼 로드맵 · v2 백로그
+
+### 멀티플랫폼 확장 로드맵 (순서대로)
+1. **웹 (PC · 모바일 반응형 연동)** — 현재 v1. 정적 번들(`index.html` + `css/` + `js/` + `data/`) 하나로 PC·모바일 반응형 웹에서 동작한다.
+2. **피클 스토어 (미니앱 버전)** — 외부 CDN·외부 음원·웹폰트·분석 도구 의존성이 0 인 정적 코어를 Pickle 미니앱 화면으로 그대로 탑재한다.
+3. **토스 미니앱 (앱 버전)** — 같은 정적 코어를 Toss 미니앱(WebView) 컨테이너에 맞춰 패키징한다.
+4. **Android / iOS 네이티브 앱 (추후 연습)** — WebView 래퍼 또는 네이티브 포팅으로 확장한다.
+
+- 이식 대비 원칙: 정적 번들 자체로 완결(상대 경로만 사용), 외부 요청 0, `fetch()` 로 `data/*.json` 로드, `localStorage` 폴백 내장, 모바일 `env(safe-area-inset-bottom)` 대응. WebView/미니앱 래퍼에서 `file://` 이 아닌 로컬 호스팅 URL 로 열면 그대로 동작한다.
+
+### v2 백로그
 
 - 자리 연습(기본→윗→아랫→전체) 및 손가락 색 가이드
 - 자소 분리 기반 다음 입력 키 하이라이트
@@ -286,10 +303,13 @@ just-press-typing/
 - [x] 외부 CDN·외부 음원·웹폰트 로딩 없음 (`Pretendard, "Noto Sans KR", system-ui, sans-serif`)
 - [x] 경쟁 타자 서비스 상표명 0건 (코드 · 데이터 · README · SPEC)
 - [x] 모든 JS 모듈 구문 검증, 모든 JSON 파싱 검증
+- [x] 인라인 표시 — 별도 `.type-input-bar` 제거(낱말·단문·장문), 타깃 박스 안 정타·오타·조합·대기·캐럿·`완료! Space / Enter` 배지 표시, 완료 타깃 초록 맥박, 타깃 스테이지 클릭 → 숨김 input 포커스 + `.is-focused` 링, 멘탈 방어전 하단 컴팩트 리드아웃
 - [x] 엔진 로직 단위 검증 — IME 조합(조합 중 미판정·확정 판정·끝 조합 자동 확정→완료 상태), 최초 오타 1회, Backspace 복구, 자소 CPM, 정확도, 완료 상태 타이머 정지, `Space`/`Enter` 진행, 구간 전환, 새 구간 앞 공백 방어, 덱 전체 완료 후 재진행 불가, `알림장` IME 시퀀스 중복 없음, 영문 모드 `pressChar`
-- [x] 가상 키보드 — 2벌식/영문(QWERTY) 키캡 전환, `[한글]`/`[ENG]` 배지, `한/영` 키 하이라이트·클릭 토글, 영문 키·`compositionstart`·한글 입력·`Lang1`/`HangulMode`/`AltRight` 감지, 자모 조합기(음절·겹모음·겹받침·백스페이스·스페이스 확정), 색상 테마 5종 전환·저장
+- [x] 가상 키보드 — 2벌식/영문(QWERTY) 키캡 전환, `[한글]`/`[ENG]` 배지, `한/영` 키 하이라이트·클릭 토글, 영문 키·`compositionstart`·한글 입력 감지, **한/영 키 즉시 토글**(`Lang1`·`HangulMode`·`AltRight`·`KanaMode`·`key` `HangulMode`/`KanjiMode`·`Process`+`keyCode 21`·`keyCode 229`+`AltRight`, `keyup` 폴백, `keydown`+`keyup` 중복 토글 방지), 자모 조합기(음절·겹모음·겹받침·백스페이스·스페이스 확정), 색상 테마 5종 전환·저장
 - [x] 사운드 — `playAdvance()`/`playComplete()` 가 `Space`·`Enter` 모두에서 동일하게 호출됨, 무음 모드 안전
 - [x] 필터 검증 — 허용 목록(`시발점`·`수박`·`새끼손가락`), `ㅋㅋㅋ` 허용 / 4회 차단, 자음 도배, 금칙어, 길이, 문자셋, code 프로필
 - [x] 저장 검증 — schemaVersion 1, epoch ms, 500건 롤링, 손상 JSON 폴백, 설정·커스텀 덱·내보내기
+- [x] 멘탈 방어전 IME 꼬리 검증 — `준비물`(마지막 음절 `물` 조합 중) + `Enter`/`Space` 제출 → 잔여 `compositionend("물")`·`input("물")` 후에도 입력창·내부 상태 `""`(빈 문자열), 오타 수 증가 없음, 이후 새 조합 정상 동작
 - [x] 앱 흐름 스모크 검증 — 탭 순서·아이콘·기본 탭(낱말), 초기화, 단문 덱 전체(15/15) 완주·진행 칩·마지막 완료음·결과 카드·기록 복사·결과 카드 `Enter` 다음 덱, 오타·Backspace, 건너뛰기, 낱말(집안일 10개 전부 완료→결과 카드, `Space`/`Enter` 번갈아 진행음, 잔여 공백 무해, 결과 `Enter` 다음 덱), 장문(`Space` 진행음·`preventDefault`·공백 미삽입·마지막 완료음), `알림장` 중복 없음, 커스텀 덱 추가/반려/내보내기, 테마·HUD·사운드·키보드 테마·한/영 토글, 멘탈 방어전 락온→Enter/Space 격파·클리어·게임 오버, 가상 키보드 토글
+- [x] 모바일 반응형 — 360~390px 좁은 화면 타격 조정, `.wrap`·`body`·`.toast` `env(safe-area-inset-bottom)`
 - [ ] 실제 브라우저(Chrome/모바일 Safari) 에서의 한글 IME 조합·레이아웃 육안 확인 — 배포 후 확인 항목

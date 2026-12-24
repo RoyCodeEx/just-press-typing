@@ -510,6 +510,7 @@ button, select, textarea, input { font-family: inherit; }
 
 /* ---------- Typing target ---------- */
 .typing-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -528,6 +529,8 @@ button, select, textarea, input { font-family: inherit; }
   word-break: keep-all;
   overflow-wrap: anywhere;
   min-height: 74px;
+  cursor: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .typing-target.word-target {
@@ -537,9 +540,37 @@ button, select, textarea, input { font-family: inherit; }
   padding: 22px 14px;
 }
 
-.typing-target.done-target {
-  border-color: rgba(74, 222, 128, 0.55);
-  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.12);
+/* 입력 포커스 링: 숨김 input 이 포커스된 동안 타깃 박스에 은은한 액센트 링 */
+.typing-panel.is-focused .typing-target:not(.done-target),
+.typing-panel.is-focused .poem-box:not(.done-target) {
+  border-color: rgba(245, 158, 11, 0.55);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* 완료(ready) 상태: 타깃 박스 자체가 초록빛 테두리로 맥박친다 */
+.typing-target.done-target,
+.poem-box.done-target {
+  border-color: rgba(74, 222, 128, 0.78);
+  animation: readyPulse 1.15s ease-in-out infinite;
+}
+
+/* 완료 상태 인라인 배지 (타깃 문자열 안에 바로 붙는 컴팩트 안내) */
+.ready-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.16);
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
+  animation: readySoftPulse 1.2s ease-in-out infinite;
 }
 
 .ch-ok { color: var(--fg); }
@@ -613,6 +644,8 @@ button, select, textarea, input { font-family: inherit; }
   line-height: 1.6;
   font-weight: 600;
   min-height: 120px;
+  cursor: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .poem-line { word-break: keep-all; }
 .poem-line.done { color: var(--muted); font-size: 0.86em; }
@@ -628,34 +661,32 @@ button, select, textarea, input { font-family: inherit; }
   animation: readySoftPulse 1.2s ease-in-out infinite;
 }
 .poem-line.next { color: var(--muted); opacity: 0.6; font-size: 0.9em; }
+.poem-line .ready-badge { font-size: 11px; padding: 2px 8px; margin-left: 8px; }
 
-/* Hidden input bar (real <input> overlays the visible mirror) */
-.type-input-bar {
-  position: relative;
-  min-height: 48px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  border: 2px solid var(--accent);
-  background: var(--bg);
-  font-size: 16.5px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: text;
-  overflow: hidden;
+/* 인라인 타자: 표시 = 입력이 하나로 합쳐져 별도 입력창 상자가 없다.
+   숨김 <input> 은 한글 IME 이벤트만 받는다 (투명 1px, 포커스는 타깃 박스 클릭이 연결). */
+.type-input.ime-hidden-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  min-width: 1px;
+  min-height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px; /* 모바일 자동 확대 방지 */
+  opacity: 0;
+  pointer-events: none;
 }
 
-.type-input-bar:focus-within {
-  box-shadow: 0 0 0 4px var(--accent-soft);
-}
+/* 완료(ready) 상태: 타깃 박스 내부에 붙는 인라인 완료 배지 */
+.typing-target .ready-badge { vertical-align: middle; }
 
-/* 완료(ready) 상태: Space 또는 Enter 를 기다리는 동안 입력창을 부드럽게 강조 */
-.type-input-bar.ready {
-  border-color: var(--ok);
-  animation: readyPulse 1.15s ease-in-out infinite;
-}
 @keyframes readyPulse {
   0%, 100% { box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.12); }
   50% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0.24); }
@@ -678,25 +709,6 @@ button, select, textarea, input { font-family: inherit; }
 .input-mirror .ok { color: var(--fg); }
 .input-mirror .bad { color: var(--wrong); }
 .input-mirror .comp { color: var(--composing); }
-
-.input-chip { flex-shrink: 0; }
-
-/* 실제 입력은 숨김 <input> 이 담당 (한글 IME 조합 이벤트를 그대로 받는다) */
-.type-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: transparent;
-  caret-color: transparent;
-  font-size: 16px; /* 모바일 자동 확대 방지 */
-  opacity: 0;
-  cursor: text;
-}
 
 .legend {
   display: flex;
@@ -788,9 +800,7 @@ html[data-theme="light"] .combo-badge.tier-2 { color: #a16207; }
   background: linear-gradient(180deg, var(--canvas-top), var(--canvas-bottom));
   border: 1px solid var(--border);
   overflow: hidden;
-}
-@media (max-width: 640px) {
-  .md-canvas-wrap { height: 300px; }
+  cursor: text;
 }
 
 .md-canvas-wrap.shaking { animation: shake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
@@ -828,6 +838,7 @@ html[data-theme="light"] .combo-badge.tier-2 { color: #a16207; }
 .md-overlay {
   position: absolute;
   inset: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -855,7 +866,60 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
 .md-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
 .md-overlay-card .action-btn { flex: 1 1 140px; }
 
-.md-input-bar { min-height: 44px; }
+/* 캔버스 하단 가장자리에 붙은 컴팩트 한 줄 입력 리드아웃 (별도 입력창 상자 없음) */
+.md-readout {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 14px 7px;
+  min-height: 34px;
+  background: linear-gradient(180deg, rgba(10, 14, 22, 0) 0%, rgba(10, 14, 22, 0.62) 55%);
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+  pointer-events: none;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+html[data-theme="light"] .md-readout {
+  background: linear-gradient(180deg, rgba(250, 246, 240, 0) 0%, rgba(217, 207, 192, 0.88) 55%);
+}
+.md-mirror {
+  flex: 0 1 auto;
+  max-width: 86%;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.md-mirror .placeholder { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+.type-input.md-ime-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  min-width: 1px;
+  min-height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px; /* 모바일 자동 확대 방지 */
+  opacity: 0;
+  pointer-events: none;
+}
 
 /* ---------- Result summary card ---------- */
 .result-card {
@@ -1349,6 +1413,27 @@ html[data-theme="light"] .modal-backdrop { background: rgba(31, 36, 48, 0.45); }
   .pill-btn { min-height: 40px; }
   .stage-meta { align-items: stretch; }
   .deck-select { flex: 1 1 100%; min-height: 40px; }
+  .typing-panel { gap: 10px; }
+  .typing-target { padding: 14px 12px; min-height: 64px; }
+  .typing-target.word-target { padding: 18px 12px; }
+  .poem-box { padding: 14px 12px; min-height: 104px; }
+  .wrap { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .md-canvas-wrap { height: 280px; }
+  .md-readout { padding: 4px 10px 6px; }
+}
+
+/* 좁은 모바일(360~390px): 세로 리듬을 더 조밀하게 — 모바일 키보드가 올라와도 타깃·HUD 가 화면 안에 남도록 */
+@media (max-width: 400px) {
+  .wrap { gap: 12px; padding-left: 10px; padding-right: 10px; }
+  .stage { padding: 12px 10px; gap: 10px; }
+  .typing-target { font-size: clamp(19px, 5.4vw, 24px); padding: 12px 10px; min-height: 58px; }
+  .typing-target.word-target { font-size: clamp(30px, 10.5vw, 40px); letter-spacing: 0.04em; padding: 16px 10px; }
+  .poem-box { font-size: clamp(16px, 4.4vw, 19px); padding: 12px 10px; min-height: 92px; }
+  .ready-badge { font-size: 11px; margin-left: 6px; padding: 2px 8px; }
+  .hint { font-size: 12px; }
+  .legend { gap: 8px; font-size: 11px; }
+  .md-canvas-wrap { height: 256px; }
+  .md-mirror { font-size: 15px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

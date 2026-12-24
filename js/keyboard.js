@@ -70,9 +70,29 @@ export function isAsciiLetter(ch) {
   return typeof ch === "string" && ch.length === 1 && /[A-Za-z]/.test(ch);
 }
 
-/** PC 키보드의 한/영 전환 키 (Windows 한/영 키 = Lang1/HangulMode, 오른쪽 Alt = AltRight) */
+/** PC 키보드의 한/영 전환 키 코드 (Windows 한/영 키 = Lang1/HangulMode/KanaMode, 오른쪽 Alt = AltRight) */
 export function isLangToggleCode(code) {
-  return code === "Lang1" || code === "HangulMode" || code === "AltRight";
+  return code === "Lang1" || code === "HangulMode" || code === "AltRight" || code === "KanaMode";
+}
+
+/**
+ * 물리 키 이벤트가 한/영 전환 키인지 판별한다 (Windows/macOS/Linux/모바일 브라우저 공통).
+ *  - e.code: Lang1 · HangulMode · AltRight · KanaMode
+ *  - e.key: HangulMode · KanjiMode · (Process + keyCode/which 21)
+ *  - e.keyCode 229 + e.code AltRight (일부 IME 브라우저)
+ */
+export function isLangToggleEvent(e) {
+  if (!e || typeof e !== "object") return false;
+  const code = typeof e.code === "string" ? e.code : "";
+  const key = typeof e.key === "string" ? e.key : "";
+  let keyCode = 0;
+  if (typeof e.keyCode === "number" && e.keyCode) keyCode = e.keyCode;
+  else if (typeof e.which === "number" && e.which) keyCode = e.which;
+  if (isLangToggleCode(code)) return true;
+  if (key === "HangulMode" || key === "KanjiMode") return true;
+  if (key === "Process" && keyCode === 21) return true;
+  if (keyCode === 229 && code === "AltRight") return true;
+  return false;
 }
 
 /**
@@ -81,7 +101,7 @@ export function isLangToggleCode(code) {
  */
 export function detectInputLang(e) {
   if (!e || typeof e !== "object") return null;
-  if (isLangToggleCode(e.code)) return "toggle";
+  if (isLangToggleEvent(e)) return "toggle";
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   const key = e.key;
   if (typeof key !== "string") return null;
@@ -200,11 +220,61 @@ export function createKeyboard(options) {
     return lang;
   }
 
-  /** 물리 키 이벤트로 입력 언어 전환/감지 */
-  function handleKeyEvent(e) {
+  /* 한/영 키 중복 토글 방지
+     - 일부 브라우저는 같은 누름에 keydown 과 keyup 을 모두 보내고, 일부 OS/브라우저는
+       keydown 을 억제하고 keyup 만 보낸다.
+     - keydown 에서 토글하면 그 키의 keyup 은 눌림 해제만 하고 다시 토글하지 않는다(heldToggleKey).
+     - keydown 이 없이 keyup 만 온 경우에는 keyup 으로 폴백 토글하고,
+       아주 짧은 간격의 중복 keyup 만 무시한다. */
+  const TOGGLE_KEYDOWN_BOUNCE_MS = 500;
+  const TOGGLE_KEYUP_DUPLICATE_MS = 120;
+  let heldToggleKey = "";
+  let lastToggleAt = 0;
+  let lastToggleKey = "";
+  let lastTogglePhase = ""; // "down" | "up"
+
+  function toggleFromKey(e, phase) {
+    const id = String(e.code || e.key || "LangToggle");
+    const now = Date.now();
+    const dt = now - lastToggleAt;
+    if (phase !== "up") {
+      if (e.repeat) return lang;
+      // 같은 키를 누른 채 반복/중복 keydown → 이미 토글됨
+      if (heldToggleKey === id && dt < TOGGLE_KEYDOWN_BOUNCE_MS) return lang;
+      heldToggleKey = id;
+      lastToggleAt = now;
+      lastToggleKey = id;
+      lastTogglePhase = "down";
+      toggleLang();
+      pressVisual("LangToggle");
+      return lang;
+    }
+    // keyup: 직전 keydown 에서 이미 토글한 같은 누름 → 눌림만 해제하고 무시
+    if (heldToggleKey === id) {
+      heldToggleKey = "";
+      return lang;
+    }
+    // keydown 이 억제된 환경: keyup 으로 폴백 토글 (짧은 중복 keyup 만 무시)
+    if (lastTogglePhase === "up" && lastToggleKey === id && dt < TOGGLE_KEYUP_DUPLICATE_MS) {
+      return lang;
+    }
+    heldToggleKey = "";
+    lastToggleAt = now;
+    lastToggleKey = id;
+    lastTogglePhase = "up";
+    toggleLang();
+    pressVisual("LangToggle");
+    return lang;
+  }
+
+  /** 물리 키 이벤트로 입력 언어 전환/감지. phase: "down"(기본) | "up" */
+  function handleKeyEvent(e, phase) {
+    if (!e || typeof e !== "object") return lang;
+    const isUp = phase === "up";
+    if (isLangToggleEvent(e)) return toggleFromKey(e, isUp ? "up" : "down");
+    if (isUp) return lang;
     const hint = detectInputLang(e);
-    if (hint === "toggle") toggleLang();
-    else if (hint === "ko" || hint === "en") setLang(hint);
+    if (hint === "ko" || hint === "en") setLang(hint);
     return lang;
   }
 

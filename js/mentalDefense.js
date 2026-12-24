@@ -19,6 +19,9 @@ const LIVES_MAX = 3;
 const WORDS_PER_LEVEL = 5;
 const MAX_LEVEL = 10;
 const FONT_STACK = 'Pretendard, "Noto Sans KR", system-ui, sans-serif';
+const PLACEHOLDER = '단어를 따라 치고 Enter / Space로 펑! 💥';
+const FLOOR_INSET = 42; // 캔버스 하단 가장자리의 컴팩트 입력 리드아웃 영역 (px)
+const IME_TAIL_WINDOW_MS = 450; // 격파 직후 잔여 compositionend/input 을 버리는 억제 창
 
 const TIER_COLORS = [
   ["#f59e0b", "#fbbf24", "#f4efe6"],
@@ -53,6 +56,7 @@ export function createMentalDefense(options) {
   const showOverlay = opts.showOverlay || function () {};
   const onStats = opts.onStats || function () {};
   const onEnd = opts.onEnd || function () {};
+  const isModalOpen = opts.isModalOpen || function () { return false; };
 
   const ctx = canvas.getContext("2d");
   let colors = readColors();
@@ -68,7 +72,12 @@ export function createMentalDefense(options) {
   let rings = [];
   let typed = "";
   let composing = false;
-  let tailWord = null; // 격파 직후 IME 조합 종료가 남기는 잔여 입력을 한 번 흡수하기 위한 표식
+  // 격파 직후 IME 꼬리(마지막 음절 '물' 등) 억제 상태
+  let tailWord = null;
+  let tailSuppress = false;
+  let tailSuppressUntil = 0;
+  let tailTimer = 0;
+  let refocusTimer = 0;
   let spawnTimer = 0;
   let lastStatsAt = 0;
   let shakeUntil = 0;
@@ -147,7 +156,11 @@ export function createMentalDefense(options) {
     rings = [];
     typed = "";
     composing = false;
-    tailWord = null;
+    endImeTailSuppress();
+    if (refocusTimer) {
+      globalThis.clearTimeout(refocusTimer);
+      refocusTimer = 0;
+    }
     spawnTimer = 0;
     shakeUntil = 0;
     if (input) input.value = "";
@@ -238,7 +251,7 @@ export function createMentalDefense(options) {
   function updateMirror(v) {
     if (!mirror) return;
     if (!v) {
-      mirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치고 Enter / Space로 펑! 💥</span>';
+      mirror.innerHTML = '<span class="placeholder">' + PLACEHOLDER + '</span>';
       if (mirror.classList) mirror.classList.remove("locked");
     } else {
       mirror.textContent = v;
@@ -383,12 +396,78 @@ export function createMentalDefense(options) {
     // 단어와 정확히 일치해도 여기서는 격파하지 않는다 — 락온(조준) 표시만 하고 Enter/Space 대기
   }
 
-  function swallowTailValue(val) {
-    if (tailWord == null) return false;
-    const s = String(val == null ? "" : val);
-    if (s === "" || s.trim() === "" || s === tailWord || s.trim() === tailWord) return true;
+  /* ---------------- IME 꼬리 억제 ----------------
+     한글 조합 중(마지막 음절이 아직 조합 버퍼에 있는 상태)에 Enter/Space 로 격파하면,
+     keydown 안에서 input.value = "" 만 해도 OS IME 조합 세션이 끝나지 않아
+     곧바로 뒤따라오는 compositionend / input 이 마지막 음절('물')을 입력창에 다시 넣는다.
+     → 내부 상태를 즉시 비우고, blur → value="" → 다음 틱에 value="" + 재포커스로 조합을 끊은 뒤,
+       짧은 시간 창 동안 뒤따르는 compositionend / input 을 무시하고 다시 들어온 글자도 지운다. */
+
+  function endImeTailSuppress() {
+    tailSuppress = false;
     tailWord = null;
-    return false;
+    tailSuppressUntil = 0;
+    if (tailTimer) {
+      globalThis.clearTimeout(tailTimer);
+      tailTimer = 0;
+    }
+  }
+
+  function beginImeTailSuppress(word) {
+    tailWord = word || null;
+    tailSuppress = true;
+    tailSuppressUntil = Date.now() + IME_TAIL_WINDOW_MS;
+    if (tailTimer) globalThis.clearTimeout(tailTimer);
+    tailTimer = globalThis.setTimeout(function () {
+      tailTimer = 0;
+      endImeTailSuppress();
+    }, IME_TAIL_WINDOW_MS + 60);
+  }
+
+  function isImeTailActive() {
+    if (!tailSuppress) return false;
+    if (Date.now() > tailSuppressUntil) {
+      endImeTailSuppress();
+      return false;
+    }
+    return true;
+  }
+
+  function scrubInput() {
+    if (input && input.value !== "") input.value = "";
+    typed = "";
+    composing = false;
+    updateMirror("");
+  }
+
+  function forceClearIme(word) {
+    const wasFocused = !!(typeof document !== "undefined" && input && document.activeElement === input);
+    // 1) 내부 버퍼 상태를 즉시 비움
+    typed = "";
+    composing = false;
+    updateMirror("");
+    // 2) OS IME 조합 세션을 끊는다: blur → value="" → 다음 틱에 비우고 (가능하면) 다시 포커스
+    if (input) {
+      try {
+        input.blur();
+      } catch (e) { /* noop */ }
+      input.value = "";
+      if (refocusTimer) globalThis.clearTimeout(refocusTimer);
+      refocusTimer = globalThis.setTimeout(function () {
+        refocusTimer = 0;
+        if (!input) return;
+        if (state !== "running" || isModalOpen()) return;
+        input.value = "";
+        if (!wasFocused) return;
+        try {
+          input.focus({ preventScroll: true });
+        } catch (e) {
+          try { input.focus(); } catch (e2) { /* noop */ }
+        }
+      }, 0);
+    }
+    // 3) 잔여 compositionend / input 억제 창 시작
+    beginImeTailSuppress(word);
   }
 
   /**
@@ -398,13 +477,13 @@ export function createMentalDefense(options) {
    */
   function submit(keyEvent) {
     if (state !== "running") return false;
+    if (!typed) return false;
     const lock = currentLockOn();
     if (!lock) return false;
-    const wasComposing = composing || !!(keyEvent && (keyEvent.isComposing || keyEvent.keyCode === 229));
     const word = lock.word;
     destroyDrop(lock);
-    // 조합(IME) 중 Enter/Space 로 격파했다면, 뒤따라오는 compositionend/input 잔여물을 한 번 흡수
-    tailWord = wasComposing ? word : null;
+    // 조합 여부와 관계없이 격파 직후에는 OS IME 꼬리를 강제로 끊고 억제한다.
+    forceClearIme(word);
     return true;
   }
 
@@ -482,13 +561,12 @@ export function createMentalDefense(options) {
 
   function onInputEvent(e) {
     if (state !== "running") return;
-    const v = input.value;
-    if (tailWord != null && swallowTailValue(v)) {
-      if (input.value !== "") input.value = "";
-      typed = "";
-      updateMirror("");
+    if (isImeTailActive()) {
+      // 직전 격파의 잔여 입력: 브라우저가 입력창에 다시 넣은 글자를 지우고 버린다
+      scrubInput();
       return;
     }
+    const v = input.value;
     const comp = !!(e && e.isComposing) || composing;
     if (comp) {
       // 조합 중: 표시만 갱신 (격파는 Enter/Space 를 눌러야 일어난다)
@@ -501,19 +579,19 @@ export function createMentalDefense(options) {
 
   function onCompositionStart() {
     if (state !== "running") return;
-    tailWord = null; // 새 조합 시작은 새 입력
+    // 새 조합 시작은 새 입력: 이전 격파의 잔여 억제를 해제한다
+    if (isImeTailActive()) endImeTailSuppress();
     composing = true;
   }
 
   function onCompositionEnd() {
     if (state !== "running") return;
-    composing = false;
-    if (tailWord != null && swallowTailValue(input.value)) {
-      if (input.value !== "") input.value = "";
-      typed = "";
-      updateMirror("");
+    if (isImeTailActive()) {
+      // 직전 격파의 잔여 조합 종료('물' 등): 입력창을 비우고 무시한다
+      scrubInput();
       return;
     }
+    composing = false;
     evaluate(input.value, false);
   }
 
@@ -521,12 +599,21 @@ export function createMentalDefense(options) {
     if (state !== "running") return;
     const isEnter = e.code === "Enter" || e.code === "NumpadEnter" || e.key === "Enter";
     const isSpace = e.code === "Space" || e.key === " ";
-    if (!isEnter && !isSpace) return;
-    // Space 는 기본 동작(공백 삽입/스크롤)과 Enter 줄바꿈을 막는다
-    e.preventDefault();
-    e.__jptAdvanceHandled = true;
-    if (e.repeat) return;
-    submit(e);
+    if (isEnter || isSpace) {
+      // Space 는 기본 동작(공백 삽입/스크롤)과 Enter 줄바꿈을 막는다
+      e.preventDefault();
+      e.__jptAdvanceHandled = true;
+      if (isImeTailActive()) {
+        // 잔여 IME 꼬리가 남은 동안의 Enter/Space 는 무시하고 입력창만 비운다
+        scrubInput();
+        return;
+      }
+      if (e.repeat) return;
+      submit(e);
+      return;
+    }
+    // 다른 키 입력 = 새 타이핑 시작 → 잔여 억제 해제
+    if (isImeTailActive()) endImeTailSuppress();
   }
 
   if (input) {
@@ -558,7 +645,7 @@ export function createMentalDefense(options) {
         spawnDrop();
       }
 
-      const floor = height - 12;
+      const floor = height - FLOOR_INSET;
       const missed = [];
       for (let i = 0; i < drops.length; i++) {
         const d = drops[i];
@@ -574,7 +661,7 @@ export function createMentalDefense(options) {
           game.combo = 0;
           game.lives -= 1;
           game.stress = Math.min(MAX_STRESS, game.stress + STRESS_PENALTY_DROP);
-          spawnBurst(d.x + d.w / 2, height - 20, 0, 10);
+          spawnBurst(d.x + d.w / 2, floor - 8, 0, 10);
           shake(6, 200);
         }
         if (sound.playMiss) sound.playMiss();
@@ -624,7 +711,7 @@ export function createMentalDefense(options) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const locked = currentLockOn();
-    const floor = height - 12;
+    const floor = height - FLOOR_INSET;
     const now = performance.now();
 
     for (let i = 0; i < drops.length; i++) {
@@ -682,7 +769,7 @@ export function createMentalDefense(options) {
   }
 
   function drawFloor() {
-    const y = height - 10;
+    const y = height - FLOOR_INSET;
     ctx.save();
     ctx.strokeStyle = colors.wrong;
     ctx.globalAlpha = 0.55;
@@ -798,7 +885,11 @@ export function createMentalDefense(options) {
     rings = [];
     typed = "";
     composing = false;
-    tailWord = null;
+    endImeTailSuppress();
+    if (refocusTimer) {
+      globalThis.clearTimeout(refocusTimer);
+      refocusTimer = 0;
+    }
     if (input) input.value = "";
     updateMirror("");
     draw(0);
@@ -807,6 +898,8 @@ export function createMentalDefense(options) {
   /** 가상 키보드 클릭 입력: 완성된 텍스트와 "끝 음절 조합 중" 여부를 받는다 */
   function setVirtualText(text, isComposing) {
     if (state !== "running") return;
+    // 가상 키보드 입력은 새 타이핑 → 잔여 꼬리 억제 해제
+    if (isImeTailActive()) endImeTailSuppress();
     if (input) input.value = text;
     evaluate(text, !!isComposing);
   }
