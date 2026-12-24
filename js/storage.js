@@ -12,12 +12,15 @@ const KEYS = {
 export const SCHEMA_VERSION = 1;
 export const MAX_RECORDS = 500;
 
+export const KEYBOARD_THEMES = ["amber", "emerald", "sky", "rose", "cream"];
+
 export const DEFAULT_SETTINGS = {
   schemaVersion: SCHEMA_VERSION,
   theme: null, // null = 시스템 설정(prefers-color-scheme) 따름, "dark" | "light"
   sound: "thock", // off | thock | clicky | typewriter
   hud: "gauge", // simple | gauge
-  keyboardVisible: null // null = 기기 기본(모바일 숨김 / PC 표시)
+  keyboardVisible: null, // null = 기기 기본(모바일 숨김 / PC 표시)
+  keyboardTheme: "amber" // amber | emerald | sky | rose | cream
 };
 
 const memoryFallback = Object.create(null);
@@ -172,6 +175,7 @@ export function loadSettings() {
     if (["off", "thock", "clicky", "typewriter"].indexOf(parsed.sound) !== -1) merged.sound = parsed.sound;
     if (parsed.hud === "simple" || parsed.hud === "gauge") merged.hud = parsed.hud;
     if (typeof parsed.keyboardVisible === "boolean") merged.keyboardVisible = parsed.keyboardVisible;
+    if (KEYBOARD_THEMES.indexOf(parsed.keyboardTheme) !== -1) merged.keyboardTheme = parsed.keyboardTheme;
   }
   merged.schemaVersion = SCHEMA_VERSION;
   return merged;

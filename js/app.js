@@ -28,6 +28,7 @@ const mentalPanel = $("mentalPanel");
 const typingTarget = $("typingTarget");
 const poemBox = $("poemBox");
 const wordQueue = $("wordQueue");
+const typeInputBar = $("typeInputBar");
 const inputMirror = $("inputMirror");
 const typeInput = $("typeInput");
 const typingHint = $("typingHint");
@@ -47,6 +48,7 @@ const resultAd = $("resultAd");
 const kbWrap = $("kbWrap");
 const kbToggle = $("kbToggle");
 const kbRows = $("kbRows");
+const kbThemeBtns = Array.from(document.querySelectorAll(".kb-theme-btn"));
 const customModal = $("customModal");
 const customCloseBtn = $("customCloseBtn");
 const customTypeBtns = Array.from(document.querySelectorAll(".custom-type-btn"));
@@ -62,8 +64,8 @@ const app = {
   data: null,
   settings: Storage.loadSettings(),
   custom: Storage.loadCustomDecks(),
-  mode: "short",
-  variant: { short: "dad-daily", word: "home", long: "anthem-kr" },
+  mode: "word",
+  variant: { word: "home", short: "dad-daily", long: "anthem-kr" },
   shortIndex: 0,
   wordQueue: null,
   current: null,
@@ -79,6 +81,28 @@ const hud = createHud(document);
 const composer = createVirtualComposer();
 let kb = null;
 let toastTimer = 0;
+
+/* ---------------- IME 조합 잔여물 가드 ----------------
+   완료(ready) 상태에서 Space/Enter 로 다음 구간에 넘어갈 때 IME 조합이 아직 열려 있을 수 있다.
+   그 뒤 도착하는 compositionend / input(잔여 텍스트)을 새 구간에 먹이지 않고 버린다. */
+let suppressImeTail = false;
+let suppressImeTimer = 0;
+
+function clearImeTail() {
+  suppressImeTail = false;
+  globalThis.clearTimeout(suppressImeTimer);
+  suppressImeTimer = 0;
+  if (typeInput && typeInput.value !== "") typeInput.value = "";
+}
+
+function beginImeTailSuppress() {
+  suppressImeTail = true;
+  globalThis.clearTimeout(suppressImeTimer);
+  suppressImeTimer = globalThis.setTimeout(function () {
+    // compositionend 가 오지 않는 환경을 위한 안전 해제
+    if (suppressImeTail) clearImeTail();
+  }, 600);
+}
 
 /* ---------------- 공통 유틸 ---------------- */
 
@@ -246,6 +270,22 @@ function applyHudUI(style) {
   hud.setStyle(style);
 }
 
+/* ---------------- 가상 키보드 색상 테마 ---------------- */
+
+function normalizeKbTheme(theme) {
+  const list = Storage.KEYBOARD_THEMES || ["amber", "emerald", "sky", "rose", "cream"];
+  return list.indexOf(theme) !== -1 ? theme : "amber";
+}
+
+function applyKbTheme(theme) {
+  const t = normalizeKbTheme(theme);
+  if (kbWrap) kbWrap.setAttribute("data-kb-theme", t);
+  kbThemeBtns.forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.kbTheme === t));
+  });
+  return t;
+}
+
 /* ---------------- 타자 렌더링 ---------------- */
 
 function makeCaret() {
@@ -312,7 +352,7 @@ function renderPoem(snap, deck) {
       lineEl.textContent = deck.lines[i];
     } else if (i === si) {
       lineEl = document.createElement("div");
-      lineEl.className = "poem-line active";
+      lineEl.className = "poem-line active" + (snap.ready ? " ready" : "");
       renderCharsInto(lineEl, snap.target, snap.committed, snap.composing, snap.status);
     } else if (i === si + 1) {
       lineEl = document.createElement("div");
@@ -373,35 +413,49 @@ function renderTyping(snap) {
   if (app.mode === "mental" || !snap) return;
   renderMirror(snap.committed, snap.composing, snap.status);
 
+  const ready = !!snap.ready && !snap.finished;
+  const isLastSegment = snap.segIndex >= snap.segmentsCount - 1;
+  if (typeInputBar) typeInputBar.classList.toggle("ready", ready);
+  typingPanel.classList.toggle("is-ready", ready);
+  typingHint.classList.toggle("ready", ready);
+
   if (app.mode === "short") {
     typingTarget.hidden = false;
     poemBox.hidden = true;
     wordQueue.hidden = true;
     typingTarget.classList.remove("word-target");
+    typingTarget.classList.toggle("done-target", ready);
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
-    typingHint.textContent = snap.needsFix
-      ? "빨간 글자가 남았어요. Backspace로 지우고 다시 입력하세요."
-      : "문장을 다 치면 결과 카드가 나타나요.";
+    typingHint.textContent = ready
+      ? (isLastSegment ? "완료! Space 또는 Enter로 결과 보기" : "완료! Space 또는 Enter로 다음")
+      : snap.needsFix
+        ? "빨간 글자가 남았어요. Backspace로 지우고 다시 입력하세요."
+        : "문장을 끝까지 치면 완료! Space 또는 Enter로 결과를 봐요.";
   } else if (app.mode === "word") {
     typingTarget.hidden = false;
     poemBox.hidden = true;
     wordQueue.hidden = false;
     typingTarget.classList.add("word-target");
+    typingTarget.classList.toggle("done-target", ready);
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
     renderWordQueue(snap);
-    typingHint.textContent = snap.needsFix
-      ? "빨간 글자를 Backspace로 고쳐 주세요."
-      : "낱말을 끝까지 치면 다음 낱말로 넘어가요. 낱말 사이 공백은 건너뛰어요.";
+    typingHint.textContent = ready
+      ? (isLastSegment ? "완료! Space 또는 Enter로 결과 보기" : "완료! Space 또는 Enter로 다음")
+      : snap.needsFix
+        ? "빨간 글자를 Backspace로 고쳐 주세요."
+        : "낱말을 끝까지 치면 완료! Space 또는 Enter로 다음 낱말로 넘어가요. 낱말 사이 공백은 건너뛰어요.";
   } else if (app.mode === "long") {
     typingTarget.hidden = true;
     poemBox.hidden = false;
     wordQueue.hidden = true;
     renderPoem(snap, app.current.deck);
-    typingHint.textContent = snap.needsFix
-      ? "빨간 글자를 Backspace로 고쳐 주세요."
-      : "줄을 끝까지 치면 다음 줄로 넘어가요. 줄바꿈(Enter)은 눌러도 괜찮아요.";
+    typingHint.textContent = ready
+      ? (isLastSegment ? "완료! Space 또는 Enter로 결과 보기" : "완료! Space 또는 Enter로 다음")
+      : snap.needsFix
+        ? "빨간 글자를 Backspace로 고쳐 주세요."
+        : "줄을 끝까지 치면 완료! Space 또는 Enter로 다음 줄로 넘어가요.";
   }
-  typingHint.classList.toggle("warn", !!snap.needsFix);
+  typingHint.classList.toggle("warn", !!snap.needsFix && !ready);
   updateChips(snap);
 }
 
@@ -415,14 +469,20 @@ function handleEngineUpdate(snap) {
 function createTypingEngine(segments, meta) {
   hideResult();
   app.engineMeta = meta;
+  clearImeTail();
   composer.reset("");
   if (typeInput) typeInput.value = "";
+  if (typeInputBar) typeInputBar.classList.remove("ready");
+  typingHint.classList.remove("ready");
+  typingTarget.classList.remove("done-target");
   app.engine = new TypingEngine({
     input: typeInput,
     segments: segments,
     ignoreLeadingSpace: !!meta.ignoreLeadingSpace,
     onUpdate: handleEngineUpdate,
-    onSegmentStart: function () { composer.reset(""); },
+    onSegmentStart: function () {
+      composer.reset("");
+    },
     onComplete: handleTypingComplete
   });
 }
@@ -626,7 +686,11 @@ function switchMode(mode) {
     t.setAttribute("aria-pressed", String(t.dataset.mode === mode));
   });
   typingPanel.hidden = mode === "mental";
+  typingPanel.classList.remove("is-ready");
   mentalPanel.hidden = mode !== "mental";
+  if (typeInputBar) typeInputBar.classList.remove("ready");
+  typingHint.classList.remove("ready", "warn");
+  typingTarget.classList.remove("done-target");
   hideResult();
   rebuildDeckSelect();
   skipBtn.hidden = mode === "mental";
@@ -756,19 +820,70 @@ function isTextEntry(el) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
 
+function isAdvanceKey(e) {
+  return (
+    e.code === "Space" ||
+    e.code === "Enter" ||
+    e.code === "NumpadEnter" ||
+    e.key === " " ||
+    e.key === "Enter"
+  );
+}
+
+/**
+ * 완료(ready) 상태에서 Space/Enter 로 다음 구간/결과로 진행한다.
+ * IME 조합 중에 호출되면 input.value 를 바로 비우지 않고(keepInput),
+ * 뒤따라오는 compositionend·input 잔여 이벤트를 무시한 뒤 조용히 비운다.
+ */
+function advanceFromReady(composing) {
+  if (!app.engine || !app.engine.isReady()) return false;
+  const keepInput = !!composing;
+  if (keepInput) beginImeTailSuppress();
+  else if (typeInput.value !== "") typeInput.value = "";
+  composer.reset("");
+  const advanced = app.engine.advance({ keepInput: keepInput });
+  if (!advanced) return false;
+  if (app.engine && !app.engine.finished) focusTypingInputSoon();
+  return true;
+}
+
 function wireTypingInput() {
   typeInput.addEventListener("compositionstart", function () {
+    if (suppressImeTail) clearImeTail();
     if (app.mode === "mental" || !app.engine) return;
+    if (app.engine.ready) return;
     app.engine.compositionStart();
   });
   typeInput.addEventListener("input", function (e) {
+    if (suppressImeTail) {
+      // 이전 구간의 조합이 남긴 잔여 입력: 비운 뒤 버린다
+      if (!e.isComposing && typeInput.value !== "") typeInput.value = "";
+      return;
+    }
     if (app.mode === "mental" || !app.engine) return;
+    if (app.engine.ready || app.engine.finished) return;
     if (e.isComposing || app.engine.isComposing) app.engine.updateComposition(typeInput.value);
     else app.engine.handleInput(typeInput.value, false);
   });
   typeInput.addEventListener("compositionend", function () {
+    if (suppressImeTail) {
+      clearImeTail();
+      return;
+    }
     if (app.mode === "mental" || !app.engine) return;
+    if (app.engine.ready || app.engine.finished) return;
     app.engine.handleInput(typeInput.value, false);
+  });
+  typeInput.addEventListener("keydown", function (e) {
+    if (isModalOpen()) return;
+    if (app.mode === "mental" || !app.engine) return;
+    if (!isAdvanceKey(e)) return;
+    if (!app.engine.isReady()) return;
+    e.preventDefault();
+    e.__jptAdvanceHandled = true;
+    if (e.repeat) return;
+    const composing = !!(e.isComposing || app.engine.isComposing || e.keyCode === 229);
+    advanceFromReady(composing);
   });
   typeInput.addEventListener("blur", function () {
     // 포커스를 잃어도 조합 중이던 글자는 확정된 것으로 정리하지 않는다 (브라우저가 compositionend 를 보내 줌)
@@ -790,6 +905,17 @@ function handleVirtualKey(code) {
   }
 
   if (!app.engine || app.engine.finished) return;
+
+  // 완료(ready) 상태: 가상 키보드의 Space / Enter 로 다음 구간 진행
+  if (app.engine.ready) {
+    if (code === "Space" || code === "Enter") {
+      composer.reset("");
+      typeInput.value = "";
+      app.engine.advance();
+    }
+    return;
+  }
+
   const current = app.engine.committed + app.engine.composing;
   if (composer.getState().text !== current) composer.reset(current);
   composer.pressCode(code);
@@ -1064,6 +1190,16 @@ function wireStaticHandlers() {
     });
   });
 
+  kbThemeBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const theme = normalizeKbTheme(btn.dataset.kbTheme);
+      app.settings = Storage.saveSettings({ keyboardTheme: theme });
+      applyKbTheme(theme);
+      Sound.playUiTick();
+      focusTypingInputSoon();
+    });
+  });
+
   modeTabs.forEach(function (tab) {
     tab.addEventListener("click", function () {
       switchMode(tab.dataset.mode);
@@ -1084,6 +1220,7 @@ function wireStaticHandlers() {
 
   skipBtn.addEventListener("click", function () {
     if (!app.data) return;
+    if (app.engine && (app.engine.isComposing || app.engine.ready)) beginImeTailSuppress();
     if (app.mode === "short") {
       app.shortIndex += 1;
       loadShortItem();
@@ -1144,6 +1281,28 @@ function wireStaticHandlers() {
     if (target && (target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
     if (e.code === "Tab" || e.code === "Escape") return;
 
+    // 완료 상태 진행(Space/Enter)을 typeInput 에서 이미 처리한 경우
+    if (e.__jptAdvanceHandled) {
+      if (kb) kb.pressVisual(e.code);
+      return;
+    }
+
+    // 결과 요약 카드: Enter 로 바로 다음 문장 / 다음 판 / 다시 도전
+    if ((e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") && !resultCard.hidden) {
+      const ae = document.activeElement;
+      const aeTag = ae ? ae.tagName : "BODY";
+      if (aeTag === "BUTTON" || aeTag === "A" || aeTag === "SELECT" || aeTag === "TEXTAREA") {
+        // 포커스된 버튼/링크/드롭다운은 기본 동작에 맡긴다
+      } else if (aeTag === "BODY" || ae === typeInput || ae === mdInput) {
+        e.preventDefault();
+        if (!e.repeat) {
+          if (!nextBtn.hidden) goNext();
+          else retry();
+        }
+        return;
+      }
+    }
+
     const typing = app.mode !== "mental";
     const active = document.activeElement;
 
@@ -1195,6 +1354,7 @@ async function init() {
   applySoundUI(app.settings.sound);
   applyTheme(app.settings.theme);
   applyHudUI(app.settings.hud);
+  app.settings.keyboardTheme = applyKbTheme(app.settings.keyboardTheme);
   hud.reset();
 
   // 가상 키보드 (모바일은 기본 숨김)
@@ -1220,7 +1380,7 @@ async function init() {
   }
 
   initMental();
-  switchMode("short");
+  switchMode("word"); // 기본 탭: 낱말 연습
   focusTypingInputSoon();
 }
 

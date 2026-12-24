@@ -1,7 +1,12 @@
 // engine.js — 타자 판정 엔진
 //  - 숨김 <input> 의 한글 IME 조합(compositionstart / update / end · isComposing) 처리
 //    · 조합 중 글자는 "입력 중"(파랑)으로만 표시하고, 음절 확정 시 정오 판정 (오타 깜빡임 방지)
-//    · 조합 글자가 목표 끝까지 정확히 닿으면(마지막 음절이 조합 중이어도) 그 자리에서 확정 판정
+//    · 조합 글자가 목표 끝까지 정확히 닿으면(마지막 음절이 조합 중이어도) 완료(ready) 상태로 전환
+//  - 완료(ready) 상태: 목표 문자열을 모두 정확히 입력했지만 아직 다음 구간으로 넘어가지 않는다.
+//    · 이때 타수(CPM) 타이머를 멈춰 Space/Enter 를 누르기까지 기다린 시간이 타수를 깎지 않는다.
+//    · advance() 를 호출해야(앱에서는 Space 또는 Enter) 다음 구간으로 넘어가거나 판을 끝낸다.
+//    · 완료 상태에서는 input.value 를 건드리지 않는다 — 조합 중인 한글 IME 를 강제로 비우면
+//      버퍼에 남은 음절이 다시 들어와 "알알림장" 같은 중복 입력이 생기기 때문.
 //  - 오타 규칙: 오타가 확정된 자리에서 입력을 멈추고 빨간 표시 → Backspace 로 지우고 다시 입력
 //    · 같은 자리의 반복 오타는 최초 1회만 오타 수에 기록
 //  - 타수(CPM): 국내 표준 자소(타) 단위 — NFD 자소 1개 = 1타, 공백·문장부호·숫자도 1타
@@ -25,9 +30,9 @@ export class TypingEngine {
    *   ignoreLeadingSpace  낱말 모드: 낱말 앞에 습관적으로 누른 공백 무시
    *   onUpdate(snapshot)  매 입력마다
    *   onCharCommit(info)  확정 글자마다 { index, char, expected, ok }
-   *   onSegmentComplete(index)  구간 완료 시
+   *   onSegmentComplete(index)  구간 완료(ready) 시
    *   onSegmentStart(index)     다음 구간으로 넘어갈 때
-   *   onComplete(result)        마지막 구간 완료 시
+   *   onComplete(result)        마지막 구간에서 advance() 한 뒤 (판 완료)
    */
   constructor(options) {
     const opts = options || {};
@@ -46,10 +51,7 @@ export class TypingEngine {
     if (Array.isArray(segments)) this.segments = segments.slice();
     this.segIndex = 0;
     this.target = this.segments[0] || "";
-    this.committed = "";
-    this.composing = "";
-    this.status = new Array(this.target.length).fill("pending");
-    this.errorIdx = new Set();
+    this.loadSegmentState();
     this.stats = {
       jamo: 0,
       correct: 0,
@@ -57,23 +59,57 @@ export class TypingEngine {
       combo: 0,
       maxCombo: 0,
       startTime: 0,
+      activeMs: 0, // 완료(ready) 상태로 멈춘 시간을 제외한 실제 입력 시간
+      activeSince: 0,
       endTime: 0,
       charErrors: {}
     };
-    this.isComposing = false;
     this.finished = false;
     if (this.input) this.input.value = "";
     this.emitUpdate();
   }
 
+  loadSegmentState() {
+    this.committed = "";
+    this.composing = "";
+    this.status = new Array(this.target.length).fill("pending");
+    this.errorIdx = new Set();
+    this.ready = false;
+    this.isComposing = false;
+  }
+
+  /* ---------- 타이머 (완료 상태에서 일시정지) ---------- */
+
   ensureStart() {
-    if (!this.stats.startTime) this.stats.startTime = Date.now();
+    if (!this.stats.startTime) {
+      this.stats.startTime = Date.now();
+      this.stats.activeSince = this.stats.startTime;
+    }
+  }
+
+  pauseTimer() {
+    const s = this.stats;
+    if (s.activeSince) {
+      s.activeMs += Math.max(0, Date.now() - s.activeSince);
+      s.activeSince = 0;
+    }
+  }
+
+  resumeTimer() {
+    if (this.finished) return;
+    if (this.stats.startTime && !this.stats.activeSince) {
+      this.stats.activeSince = Date.now();
+    }
+  }
+
+  activeElapsedMs() {
+    const s = this.stats;
+    return s.activeMs + (s.activeSince ? Math.max(0, Date.now() - s.activeSince) : 0);
   }
 
   getElapsedMs() {
     if (!this.stats.startTime) return 0;
-    const end = this.stats.endTime || Date.now();
-    return Math.max(MIN_ELAPSED_MS, end - this.stats.startTime);
+    return Math.max(MIN_ELAPSED_MS, this.activeElapsedMs());
   }
 
   getCpm() {
@@ -104,19 +140,18 @@ export class TypingEngine {
       maxCombo: this.stats.maxCombo,
       jamo: this.stats.jamo,
       finished: this.finished,
+      ready: this.ready,
       needsFix: lastWrong
     };
   }
 
   result() {
-    const end = this.stats.endTime || Date.now();
-    const start = this.stats.startTime || end;
     return {
       cpm: this.getCpm(),
       accuracy: this.getAccuracy(),
       errorCount: this.stats.errors,
       maxCombo: this.stats.maxCombo,
-      sessionDuration: Math.max(0, end - start),
+      sessionDuration: Math.max(0, this.activeElapsedMs()),
       jamo: this.stats.jamo,
       charErrors: Object.assign({}, this.stats.charErrors)
     };
@@ -132,24 +167,32 @@ export class TypingEngine {
     if (this.input.value !== desired) this.input.value = desired;
   }
 
-  /** 조합 글자가 목표의 남은 부분 전체를 정확히 덮는가 */
+  allCommittedOk() {
+    for (let i = 0; i < this.committed.length; i++) {
+      if (this.status[i] !== "ok") return false;
+    }
+    return true;
+  }
+
+  /** 조합 글자가 목표의 남은 부분 전체를 정확히 덮는가 (앞선 확정 글자도 모두 정타일 때) */
   coversRemaining(rest) {
     const remain = this.target.length - this.committed.length;
     if (remain <= 0) return false;
     if (rest.length < remain) return false;
-    return rest.slice(0, remain) === this.target.slice(this.committed.length);
+    if (rest.slice(0, remain) !== this.target.slice(this.committed.length)) return false;
+    return this.allCommittedOk();
   }
 
   /* ---------- IME 조합 ---------- */
 
   compositionStart() {
-    if (this.finished) return;
+    if (this.finished || this.ready) return;
     this.isComposing = true;
     this.ensureStart();
   }
 
   updateComposition(rawValue) {
-    if (this.finished) return;
+    if (this.finished || this.ready) return;
     this.isComposing = true;
     const v = String(rawValue == null ? "" : rawValue).replace(IGNORED_INPUT, "");
     if (v.length) this.ensureStart();
@@ -158,12 +201,12 @@ export class TypingEngine {
     }
     const rest = v.slice(this.committed.length);
 
-    // 마지막 음절이 아직 조합 중이어도, 목표 끝까지 정확히 닿으면 확정으로 판정한다
+    // 마지막 음절이 아직 조합 중이어도, 목표 끝까지 정확히 닿으면 완료(ready) 상태로 전환한다.
+    // 여기서 다음 구간으로 자동 이동하거나 input.value 를 비우지 않는다 (IME 조합 보호).
     if (this.coversRemaining(rest)) {
       this.composing = "";
       this.gradeText(rest);
-      const advanced = this.checkSegmentEnd();
-      if (advanced) return;
+      if (this.checkComplete()) return;
       this.syncInput();
       this.emitUpdate();
       return;
@@ -177,7 +220,7 @@ export class TypingEngine {
 
   /** 조합 확정(또는 비조합 입력·삭제)된 input.value 를 처리 */
   handleInput(rawValue, composing) {
-    if (this.finished) return;
+    if (this.finished || this.ready) return;
     const v = String(rawValue == null ? "" : rawValue).replace(IGNORED_INPUT, "");
     if (composing) {
       this.updateComposition(v);
@@ -204,15 +247,14 @@ export class TypingEngine {
     }
     this.ensureStart();
     this.gradeText(delta);
-    const advanced = this.checkSegmentEnd();
-    if (advanced) return;
+    if (this.checkComplete()) return;
     this.syncInput();
     this.emitUpdate();
   }
 
   /** 가상 키보드(클릭) 입력: 전체 텍스트와 "조합 중 음절 시작 위치"를 받는다 */
   setVirtualValue(text, composingStart) {
-    if (this.finished) return;
+    if (this.finished || this.ready) return;
     const v = String(text == null ? "" : text).replace(IGNORED_INPUT, "");
     if (v.length) this.ensureStart();
     if (v.length < this.committed.length) {
@@ -228,8 +270,7 @@ export class TypingEngine {
     const commitPart = v.slice(this.committed.length, start);
     if (commitPart) {
       this.gradeText(commitPart);
-      const advanced = this.checkSegmentEnd();
-      if (advanced) return;
+      if (this.checkComplete()) return;
     }
     const rest = v.slice(this.committed.length);
     const remain = Math.max(0, this.target.length - this.committed.length);
@@ -276,26 +317,52 @@ export class TypingEngine {
     }
   }
 
-  checkSegmentEnd() {
+  hasWrong() {
+    for (let i = 0; i < this.status.length; i++) {
+      if (this.status[i] === "wrong") return true;
+    }
+    return false;
+  }
+
+  /** 목표를 모두 정타로 채웠으면 자동 이동 대신 완료(ready) 상태로 들어간다 */
+  checkComplete() {
     if (this.finished) return false;
+    if (this.ready) return true;
     if (this.committed.length < this.target.length) return false;
     for (let i = 0; i < this.status.length; i++) {
-      if (this.status[i] !== "ok") return false; // 빨간 글자를 Backspace 로 고쳐야 함
+      if (this.status[i] !== "ok") return false;
     }
+    this.ready = true;
+    this.composing = "";
+    this.isComposing = false;
+    this.pauseTimer(); // Space/Enter 대기 시간은 타수에서 제외
+    this.onSegmentComplete(this.segIndex);
+    this.emitUpdate();
+    return true;
+  }
+
+  isReady() {
+    return this.ready && !this.finished;
+  }
+
+  /**
+   * 완료(ready) 상태에서 다음 구간으로 이동하거나 판을 끝낸다.
+   * @param {object} [opts] { keepInput: true } → input.value 를 건드리지 않는다 (IME 조합 중 호출 시)
+   */
+  advance(opts) {
+    if (this.finished) return false;
+    if (!this.ready) return false;
+    const keepInput = !!(opts && opts.keepInput);
     const doneIndex = this.segIndex;
-    this.onSegmentComplete(doneIndex);
     if (doneIndex >= this.segments.length - 1) {
-      this.finish();
+      this.finish(keepInput);
       return true;
     }
     this.segIndex += 1;
     this.target = this.segments[this.segIndex];
-    this.committed = "";
-    this.composing = "";
-    this.isComposing = false;
-    this.status = new Array(this.target.length).fill("pending");
-    this.errorIdx = new Set();
-    if (this.input) this.input.value = "";
+    this.loadSegmentState();
+    if (this.input && !keepInput) this.input.value = "";
+    this.resumeTimer();
     this.onSegmentStart(this.segIndex);
     this.emitUpdate();
     return true;
@@ -307,22 +374,21 @@ export class TypingEngine {
     if (this.segIndex >= this.segments.length - 1) return false;
     this.segIndex += 1;
     this.target = this.segments[this.segIndex];
-    this.committed = "";
-    this.composing = "";
-    this.isComposing = false;
-    this.status = new Array(this.target.length).fill("pending");
-    this.errorIdx = new Set();
+    this.loadSegmentState();
     if (this.input) this.input.value = "";
+    this.resumeTimer();
     this.onSegmentStart(this.segIndex);
     this.emitUpdate();
     return true;
   }
 
-  finish() {
+  finish(keepInput) {
     if (this.finished) return;
+    this.pauseTimer();
     this.stats.endTime = Date.now();
     this.finished = true;
-    if (this.input) this.input.value = "";
+    this.ready = false;
+    if (this.input && !keepInput) this.input.value = "";
     this.emitUpdate();
     this.onComplete(this.result());
   }

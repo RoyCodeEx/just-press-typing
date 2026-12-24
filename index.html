@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="일단 눌러보는 타자 — 설치·로그인 없이 브라우저에서 바로 시작하는 한국어 타자 연습. 단문·낱말·장문·🛡️ 멘탈 방어전." />
+  <meta name="description" content="일단 눌러보는 타자 — 설치·로그인 없이 브라우저에서 바로 시작하는 한국어 타자 연습. 낱말·단문·장문·🛡️ 멘탈 방어전." />
   <meta name="theme-color" content="#141821" />
   <title>일단 눌러보는 타자</title>
   <script>
@@ -137,12 +137,12 @@
       <span>광고 영역 · 준비 중</span>
     </aside>
 
-    <!-- 모드 탭 -->
+    <!-- 모드 탭: 낱말 연습(기본) → 단문 연습 → 장문 연습 → 멘탈 방어전 -->
     <nav class="mode-tabs" aria-label="모드 전환">
-      <button class="mode-tab" type="button" data-mode="short" aria-pressed="true">단문 연습</button>
-      <button class="mode-tab" type="button" data-mode="word" aria-pressed="false">낱말 연습</button>
-      <button class="mode-tab" type="button" data-mode="long" aria-pressed="false">장문 연습</button>
-      <button class="mode-tab" type="button" data-mode="mental" aria-pressed="false">🛡️ 멘탈 방어전</button>
+      <button class="mode-tab" type="button" data-mode="word" aria-pressed="true" aria-label="낱말 연습">🔤 낱말 연습</button>
+      <button class="mode-tab" type="button" data-mode="short" aria-pressed="false" aria-label="단문 연습">💬 단문 연습</button>
+      <button class="mode-tab" type="button" data-mode="long" aria-pressed="false" aria-label="장문 연습">📜 장문 연습</button>
+      <button class="mode-tab" type="button" data-mode="mental" aria-pressed="false" aria-label="멘탈 방어전">🛡️ 멘탈 방어전</button>
     </nav>
 
     <!-- 스테이지 -->
@@ -237,10 +237,19 @@
     </section>
 
     <!-- 가상 키보드 -->
-    <section class="kb-wrap" id="kbWrap" aria-label="가상 키보드">
+    <section class="kb-wrap" id="kbWrap" aria-label="가상 키보드" data-kb-theme="amber">
       <div class="kb-head">
-        <span>가상 키보드 · 누르면 커졌다 작아지며 소리가 나요!</span>
-        <button class="pill-btn" id="kbToggle" type="button" aria-pressed="true">키보드 숨김</button>
+        <span class="kb-head-title">가상 키보드 · 누르면 커졌다 작아지며 소리가 나요!</span>
+        <div class="kb-head-tools">
+          <div class="kb-themes" role="group" aria-label="가상 키보드 색상 테마">
+            <button class="kb-theme-btn" type="button" data-kb-theme="amber" aria-pressed="true" aria-label="앰버 색상" title="앰버"><span class="kb-swatch" aria-hidden="true"></span></button>
+            <button class="kb-theme-btn" type="button" data-kb-theme="emerald" aria-pressed="false" aria-label="에메랄드 색상" title="에메랄드"><span class="kb-swatch" aria-hidden="true"></span></button>
+            <button class="kb-theme-btn" type="button" data-kb-theme="sky" aria-pressed="false" aria-label="스카이 색상" title="스카이"><span class="kb-swatch" aria-hidden="true"></span></button>
+            <button class="kb-theme-btn" type="button" data-kb-theme="rose" aria-pressed="false" aria-label="로즈 색상" title="로즈"><span class="kb-swatch" aria-hidden="true"></span></button>
+            <button class="kb-theme-btn" type="button" data-kb-theme="cream" aria-pressed="false" aria-label="크림 색상" title="크림"><span class="kb-swatch" aria-hidden="true"></span></button>
+          </div>
+          <button class="pill-btn" id="kbToggle" type="button" aria-pressed="true">키보드 숨김</button>
+        </div>
       </div>
       <div class="kb-rows" id="kbRows"></div>
     </section>

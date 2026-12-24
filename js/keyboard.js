@@ -1,5 +1,6 @@
 // keyboard.js — 2벌식 가상 키보드 + 물리 키(e.code) 시각 피드백 + 클릭용 한글 조합기
-//  - 팝 애니메이션: 1 → 1.22 → 0.95 → 1 (keyPop keyframes)
+//  - 누름 애니메이션: 살짝 떠오르며 커졌다가 꾹 눌리며 작아진 뒤 제자리 (keyPop keyframes)
+//    + 퍼져 나가는 링 버스트 (::after → keyRing), 색상 테마는 kb-wrap[data-kb-theme] CSS 변수로 전환
 //  - 모바일(pointer: coarse / ≤640px)은 기본 숨김, 토글 버튼으로 표시
 //  - 가상 키 클릭은 간단한 두벌식 자모 조합기로 음절을 만든다.
 
@@ -94,7 +95,7 @@ export function createKeyboard(options) {
     el.classList.add("popping");
     globalThis.setTimeout(function () {
       el.classList.remove("popping");
-    }, 300);
+    }, 460);
   }
 
   let visible = true;
