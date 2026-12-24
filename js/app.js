@@ -5,7 +5,7 @@ import * as Storage from "./storage.js";
 import * as Filter from "./filter.js";
 import * as Sound from "./sound.js";
 import { TypingEngine } from "./engine.js";
-import { createKeyboard, createVirtualComposer, isCoarsePointer } from "./keyboard.js";
+import { createKeyboard, createVirtualComposer, isCoarsePointer, englishCharForCode } from "./keyboard.js";
 import { createHud } from "./hud.js";
 import { createMentalDefense } from "./mentalDefense.js";
 
@@ -67,6 +67,7 @@ const app = {
   mode: "word",
   variant: { word: "home", short: "dad-daily", long: "anthem-kr" },
   shortIndex: 0,
+  inputLang: "ko",
   wordQueue: null,
   current: null,
   engine: null,
@@ -394,9 +395,12 @@ function updateChips(snap) {
   const si = snap ? snap.segIndex : 0;
 
   if (app.mode === "short") {
+    const total = app.engine ? app.engine.segments.length : app.current.total;
+    const idx = Math.min(total, si + 1);
+    const item = app.current.items && app.current.items[si] ? app.current.items[si] : app.current.item;
     deckChips.appendChild(makeChip("deckId: " + deck.deckId + " · " + deck.title, "amber"));
-    deckChips.appendChild(makeChip("문장 " + (app.current.index + 1) + " / " + app.current.total));
-    deckChips.appendChild(makeChip(app.current.item.category || "일상"));
+    deckChips.appendChild(makeChip("문장 " + idx + " / " + total));
+    deckChips.appendChild(makeChip((item && item.category) || "일상"));
   } else if (app.mode === "word") {
     const total = app.engine ? app.engine.segments.length : app.current.total;
     deckChips.appendChild(makeChip("deckId: " + deck.deckId + " · " + (deck.emoji ? deck.emoji + " " : "") + deck.title, "amber"));
@@ -427,10 +431,12 @@ function renderTyping(snap) {
     typingTarget.classList.toggle("done-target", ready);
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
     typingHint.textContent = ready
-      ? (isLastSegment ? "완료! Space 또는 Enter로 결과 보기" : "완료! Space 또는 Enter로 다음")
+      ? (isLastSegment
+          ? "문장 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
+          : "문장 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 다음 문장")
       : snap.needsFix
         ? "빨간 글자가 남았어요. Backspace로 지우고 다시 입력하세요."
-        : "문장을 끝까지 치면 완료! Space 또는 Enter로 결과를 봐요.";
+        : "문장 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음";
   } else if (app.mode === "word") {
     typingTarget.hidden = false;
     poemBox.hidden = true;
@@ -440,20 +446,24 @@ function renderTyping(snap) {
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
     renderWordQueue(snap);
     typingHint.textContent = ready
-      ? (isLastSegment ? "완료! Space 또는 Enter로 결과 보기" : "완료! Space 또는 Enter로 다음")
+      ? (isLastSegment
+          ? "낱말 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
+          : "낱말 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 다음 낱말")
       : snap.needsFix
         ? "빨간 글자를 Backspace로 고쳐 주세요."
-        : "낱말을 끝까지 치면 완료! Space 또는 Enter로 다음 낱말로 넘어가요. 낱말 사이 공백은 건너뛰어요.";
+        : "낱말 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음 낱말";
   } else if (app.mode === "long") {
     typingTarget.hidden = true;
     poemBox.hidden = false;
     wordQueue.hidden = true;
     renderPoem(snap, app.current.deck);
     typingHint.textContent = ready
-      ? (isLastSegment ? "완료! Space 또는 Enter로 결과 보기" : "완료! Space 또는 Enter로 다음")
+      ? (isLastSegment
+          ? "줄 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
+          : "줄 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 다음 줄")
       : snap.needsFix
         ? "빨간 글자를 Backspace로 고쳐 주세요."
-        : "줄을 끝까지 치면 완료! Space 또는 Enter로 다음 줄로 넘어가요.";
+        : "줄 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음 줄";
   }
   typingHint.classList.toggle("warn", !!snap.needsFix && !ready);
   updateChips(snap);
@@ -480,28 +490,32 @@ function createTypingEngine(segments, meta) {
     segments: segments,
     ignoreLeadingSpace: !!meta.ignoreLeadingSpace,
     onUpdate: handleEngineUpdate,
-    onSegmentStart: function () {
+    onSegmentStart: function (index) {
       composer.reset("");
+      if (app.current && app.current.items && typeof index === "number") {
+        app.current.index = index;
+        app.current.item = app.current.items[index];
+      }
     },
     onComplete: handleTypingComplete
   });
 }
 
-function loadShortItem() {
+function loadShortDeck() {
   const decks = shortDecks();
   if (!decks.length) return;
   let deck = decks.find(function (d) { return d.deckId === app.variant.short; }) || decks[0];
   app.variant.short = deck.deckId;
-  const n = deck.items.length;
-  if (!n) return;
-  app.shortIndex = ((app.shortIndex % n) + n) % n;
-  const item = deck.items[app.shortIndex];
-  app.current = { deck: deck, item: item, index: app.shortIndex, total: n };
-  createTypingEngine([item.text], {
+  const items = deck.items;
+  if (!items.length) return;
+  app.shortIndex = 0;
+  app.current = { deck: deck, items: items, item: items[0], index: 0, total: items.length };
+  // 단문 연습은 덱의 모든 문장을 한 판으로 이어서 진행한다 — 마지막 문장까지 끝내야 결과 카드가 뜬다.
+  createTypingEngine(items.map(function (it) { return it.text; }), {
     mode: "short",
     deckId: deck.deckId,
     isCustomDeck: !!deck.isCustom,
-    ignoreLeadingSpace: false
+    ignoreLeadingSpace: true
   });
   updateChips(app.engine.snapshot());
   rebuildDeckSelect();
@@ -540,7 +554,7 @@ function loadLongDeck() {
     mode: "long",
     deckId: deck.deckId,
     isCustomDeck: false,
-    ignoreLeadingSpace: false
+    ignoreLeadingSpace: true
   });
   updateChips(app.engine.snapshot());
   rebuildDeckSelect();
@@ -609,7 +623,7 @@ function renderResultCard(meta, res, saved) {
 
   // 버튼 구성
   nextBtn.hidden = meta.mode === "mental";
-  nextBtn.textContent = meta.mode === "short" ? "다음 문장" : meta.mode === "word" ? "다음 낱말 판" : meta.mode === "long" ? "다음 작품" : "한 판 더";
+  nextBtn.textContent = meta.mode === "short" ? "다음 단문 덱" : meta.mode === "word" ? "다음 낱말 덱" : meta.mode === "long" ? "다음 작품" : "한 판 더";
   retryBtn.textContent = "다시 도전";
 
   resultCard.hidden = false;
@@ -654,7 +668,7 @@ function handleTypingComplete(res) {
       deckId: deck.deckId,
       isCustomDeck: !!deck.isCustom,
       title: "단문 완료 · " + deck.title,
-      sub: "deckId: " + deck.deckId + " · 문장 " + (app.current.index + 1) + " / " + app.current.total
+      sub: "deckId: " + deck.deckId + " · 문장 " + app.engine.segments.length + " / " + app.engine.segments.length + " 모두 완료"
     };
   } else if (app.mode === "word") {
     meta = {
@@ -662,7 +676,7 @@ function handleTypingComplete(res) {
       deckId: deck.deckId,
       isCustomDeck: !!deck.isCustom,
       title: "낱말 완료 · " + (deck.emoji ? deck.emoji + " " : "") + deck.title,
-      sub: "deckId: " + deck.deckId + " · 낱말 " + app.engine.segments.length + "개"
+      sub: "deckId: " + deck.deckId + " · 낱말 " + app.engine.segments.length + "개 모두 완료"
     };
   } else {
     meta = {
@@ -697,7 +711,7 @@ function switchMode(mode) {
   skipBtn.textContent = mode === "short" ? "다음 문장 ⏭" : mode === "word" ? "다음 낱말 ⏭" : "다음 작품 ⏭";
 
   if (mode === "short") {
-    loadShortItem();
+    loadShortDeck();
   } else if (mode === "word") {
     loadWordRound();
   } else if (mode === "long") {
@@ -706,7 +720,8 @@ function switchMode(mode) {
     composer.reset("");
     mdInput.value = "";
     if (mdMirror) {
-      mdMirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치세요 — 완성하면 펑! 💥</span>';
+      mdMirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치고 Enter / Space로 펑! 💥</span>';
+      if (mdMirror.classList) mdMirror.classList.remove("locked");
     }
     hud.reset();
     renderMentalOverlay("intro");
@@ -738,7 +753,8 @@ function renderMentalOverlay(state, result) {
     title.className = "md-title";
     title.textContent = "🛡️ 멘탈 방어전";
     desc.textContent =
-      "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 펑! 하고 터져요. " +
+      "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 앰버·골드 조준선이 번쩍! " +
+      "그때 Enter 또는 Space 를 누르면 펑! 하고 터져요. " +
       "20개를 날리면 스트레스 지수가 0%가 되고, 목숨은 3개 — 바닥에 닿으면 하나씩 줄어요. " +
       "연속으로 날리면 콤보가 오르며 점수 배수가 ×2, ×3으로 올라갑니다.";
   } else if (state === "cleared") {
@@ -837,18 +853,23 @@ function isAdvanceKey(e) {
  */
 function advanceFromReady(composing) {
   if (!app.engine || !app.engine.isReady()) return false;
+  const wasFinal = app.engine.isLastSegment();
   const keepInput = !!composing;
   if (keepInput) beginImeTailSuppress();
   else if (typeInput.value !== "") typeInput.value = "";
   composer.reset("");
   const advanced = app.engine.advance({ keepInput: keepInput });
   if (!advanced) return false;
+  // Space / Enter 어느 쪽이든 똑같은 피드백: 다음 구간은 부드러운 진행음, 마지막 구간은 완료 '띵' 벨
+  if (wasFinal || app.engine.finished) Sound.playComplete();
+  else Sound.playAdvance();
   if (app.engine && !app.engine.finished) focusTypingInputSoon();
   return true;
 }
 
 function wireTypingInput() {
   typeInput.addEventListener("compositionstart", function () {
+    if (kb) kb.setLang("ko");
     if (suppressImeTail) clearImeTail();
     if (app.mode === "mental" || !app.engine) return;
     if (app.engine.ready) return;
@@ -860,6 +881,7 @@ function wireTypingInput() {
       if (!e.isComposing && typeInput.value !== "") typeInput.value = "";
       return;
     }
+    if (kb) kb.handleText(typeInput.value);
     if (app.mode === "mental" || !app.engine) return;
     if (app.engine.ready || app.engine.finished) return;
     if (e.isComposing || app.engine.isComposing) app.engine.updateComposition(typeInput.value);
@@ -870,6 +892,7 @@ function wireTypingInput() {
       clearImeTail();
       return;
     }
+    if (kb) kb.handleText(typeInput.value);
     if (app.mode === "mental" || !app.engine) return;
     if (app.engine.ready || app.engine.finished) return;
     app.engine.handleInput(typeInput.value, false);
@@ -888,16 +911,33 @@ function wireTypingInput() {
   typeInput.addEventListener("blur", function () {
     // 포커스를 잃어도 조합 중이던 글자는 확정된 것으로 정리하지 않는다 (브라우저가 compositionend 를 보내 줌)
   });
+  // 멘탈 방어전 입력창도 같은 입력 언어 감지(한글 조합 시작 → 한글 키보드)
+  mdInput.addEventListener("compositionstart", function () {
+    if (kb) kb.setLang("ko");
+  });
+  mdInput.addEventListener("input", function () {
+    if (kb) kb.handleText(mdInput.value);
+  });
 }
 
 function handleVirtualKey(code) {
   if (isModalOpen()) return;
-  Sound.playKey(code);
 
   if (app.mode === "mental") {
     if (!app.mental || !app.mental.isRunning()) return;
+    // 가상 키보드의 Enter / Space: 락온된 단어가 있으면 격파, 없으면 공백을 남기지 않고 무시
+    if (code === "Space" || code === "Enter") {
+      const fired = app.mental.submit({ code: code, key: code === "Space" ? " " : "Enter" });
+      if (fired || mdInput.value === "") {
+        composer.reset("");
+        mdInput.value = "";
+      }
+      return;
+    }
+    Sound.playKey(code);
     if (mdInput.value === "") composer.reset("");
-    composer.pressCode(code);
+    if (kb && kb.getLang() === "en" && /^Key[A-Z]$/.test(code)) composer.pressChar(englishCharForCode(code));
+    else composer.pressCode(code);
     const st = composer.getState();
     app.mental.setVirtualText(st.text, st.composingStart < st.text.length);
     if (mdInput.value === "") composer.reset("");
@@ -906,19 +946,26 @@ function handleVirtualKey(code) {
 
   if (!app.engine || app.engine.finished) return;
 
-  // 완료(ready) 상태: 가상 키보드의 Space / Enter 로 다음 구간 진행
+  // 완료(ready) 상태: 가상 키보드의 Space / Enter 로 다음 구간 진행 (물리 키와 같은 소리 피드백)
   if (app.engine.ready) {
     if (code === "Space" || code === "Enter") {
       composer.reset("");
       typeInput.value = "";
-      app.engine.advance();
+      const wasFinal = app.engine.isLastSegment();
+      const advanced = app.engine.advance();
+      if (advanced) {
+        if (wasFinal || app.engine.finished) Sound.playComplete();
+        else Sound.playAdvance();
+      }
     }
     return;
   }
 
+  Sound.playKey(code);
   const current = app.engine.committed + app.engine.composing;
   if (composer.getState().text !== current) composer.reset(current);
-  composer.pressCode(code);
+  if (kb && kb.getLang() === "en" && /^Key[A-Z]$/.test(code)) composer.pressChar(englishCharForCode(code));
+  else composer.pressCode(code);
   const st = composer.getState();
   app.engine.setVirtualValue(st.text, st.composingStart);
   if (typeInput.value === "") composer.reset("");
@@ -974,9 +1021,14 @@ function copyShareText() {
 function goNext() {
   if (!app.data) return;
   if (app.mode === "short") {
-    app.shortIndex += 1;
-    loadShortItem();
+    const decks = shortDecks();
+    const i = decks.findIndex(function (d) { return d.deckId === app.variant.short; });
+    app.variant.short = decks[(i + 1) % decks.length].deckId;
+    loadShortDeck();
   } else if (app.mode === "word") {
+    const decks = wordDecks();
+    const i = decks.findIndex(function (d) { return d.deckId === app.variant.word; });
+    app.variant.word = decks[(i + 1) % decks.length].deckId;
     loadWordRound();
   } else if (app.mode === "long") {
     const decks = longDecks();
@@ -991,7 +1043,7 @@ function goNext() {
 
 function retry() {
   if (!app.data) return;
-  if (app.mode === "short") loadShortItem();
+  if (app.mode === "short") loadShortDeck();
   else if (app.mode === "word") loadWordRound(true);
   else if (app.mode === "long") loadLongDeck();
   else if (app.mode === "mental") {
@@ -1117,8 +1169,7 @@ function afterCustomChange() {
   const list = deckListFor(app.mode);
   const stillValid = list.some(function (o) { return o.id === prevVariant; });
   if (app.mode === "short" && (!stillValid || prevVariant === Storage.CUSTOM_DECK_IDS.sentences)) {
-    if (!stillValid) app.shortIndex = 0;
-    loadShortItem();
+    loadShortDeck();
   } else if (app.mode === "word" && (!stillValid || prevVariant === Storage.CUSTOM_DECK_IDS.words)) {
     loadWordRound();
   } else if (app.mode === "long" && !stillValid) {
@@ -1210,7 +1261,7 @@ function wireStaticHandlers() {
     app.variant[app.mode] = deckSelect.value;
     if (app.mode === "short") {
       app.shortIndex = 0;
-      loadShortItem();
+      loadShortDeck();
     } else if (app.mode === "word") {
       loadWordRound();
     } else if (app.mode === "long") {
@@ -1222,8 +1273,10 @@ function wireStaticHandlers() {
     if (!app.data) return;
     if (app.engine && (app.engine.isComposing || app.engine.ready)) beginImeTailSuppress();
     if (app.mode === "short") {
-      app.shortIndex += 1;
-      loadShortItem();
+      if (!app.engine || !app.engine.skipSegment()) {
+        // 마지막 문장에서 건너뛰면 이 덱을 처음부터 다시 시작
+        loadShortDeck();
+      }
     } else if (app.mode === "word") {
       if (!app.engine || !app.engine.skipSegment()) loadWordRound();
     } else if (app.mode === "long") {
@@ -1276,22 +1329,34 @@ function wireStaticHandlers() {
       if (e.key === "Escape") closeCustomModal();
       return;
     }
+    // 한/영 상태 감지: 영문 키 → English 키캡, 한/영 키(Lang1/HangulMode/AltRight) → 즉시 토글
+    if (kb) kb.handleKeyEvent(e);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target;
     if (target && (target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
     if (e.code === "Tab" || e.code === "Escape") return;
 
-    // 완료 상태 진행(Space/Enter)을 typeInput 에서 이미 처리한 경우
+    // 완료 상태 진행(Space/Enter)을 typeInput/mdInput 에서 이미 처리한 경우
     if (e.__jptAdvanceHandled) {
       if (kb) kb.pressVisual(e.code);
       return;
     }
 
-    // 결과 요약 카드: Enter 로 바로 다음 문장 / 다음 판 / 다시 도전
-    if ((e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") && !resultCard.hidden) {
-      const ae = document.activeElement;
-      const aeTag = ae ? ae.tagName : "BODY";
-      if (aeTag === "BUTTON" || aeTag === "A" || aeTag === "SELECT" || aeTag === "TEXTAREA") {
+    const advanceKey = isAdvanceKey(e);
+    const resultOpen = !resultCard.hidden;
+    const ae = document.activeElement;
+    const aeTag = ae ? ae.tagName : "BODY";
+    const interactive = aeTag === "BUTTON" || aeTag === "A" || aeTag === "SELECT" || aeTag === "TEXTAREA";
+
+    // 결과 요약 카드: Space 는 스크롤·공백 삽입만 막는다 (누를 때마다 새 판이 도는 오해 방지)
+    if (resultOpen && (e.code === "Space" || e.key === " ") && !interactive) {
+      e.preventDefault();
+      return;
+    }
+
+    // 결과 요약 카드: Enter 로 바로 다음 덱 / 다시 도전
+    if ((e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") && resultOpen) {
+      if (interactive) {
         // 포커스된 버튼/링크/드롭다운은 기본 동작에 맡긴다
       } else if (aeTag === "BODY" || ae === typeInput || ae === mdInput) {
         e.preventDefault();
@@ -1301,6 +1366,27 @@ function wireStaticHandlers() {
         }
         return;
       }
+    }
+
+    // 완료(ready) 상태: 포커스가 숨김 input 밖(BODY/버튼)에 있어도 Space/Enter 로 진행
+    if (app.mode !== "mental" && app.engine && app.engine.isReady() && advanceKey && ae !== typeInput && !interactive) {
+      e.preventDefault();
+      e.__jptAdvanceHandled = true;
+      if (kb) kb.pressVisual(e.code);
+      if (!e.repeat) {
+        const composing = !!(e.isComposing || app.engine.isComposing || e.keyCode === 229);
+        advanceFromReady(composing);
+      }
+      return;
+    }
+
+    // 멘탈 방어전: 포커스가 mdInput 밖이어도 Enter/Space 로 락온 단어 격파
+    if (app.mode === "mental" && advanceKey && app.mental && app.mental.isRunning() && ae !== mdInput && !interactive) {
+      e.preventDefault();
+      e.__jptAdvanceHandled = true;
+      if (kb) kb.pressVisual(e.code);
+      if (!e.repeat) app.mental.submit(e);
+      return;
     }
 
     const typing = app.mode !== "mental";
@@ -1362,7 +1448,11 @@ async function init() {
     rowsEl: kbRows,
     wrapEl: kbWrap,
     toggleBtn: kbToggle,
+    badgeEl: $("kbLangBadge"),
     onPress: handleVirtualKey,
+    onLangChange: function (lang) {
+      app.inputLang = lang;
+    },
     onToggle: function (visible) {
       app.settings = Storage.saveSettings({ keyboardVisible: visible });
     }

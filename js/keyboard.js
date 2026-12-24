@@ -1,57 +1,111 @@
-// keyboard.js — 2벌식 가상 키보드 + 물리 키(e.code) 시각 피드백 + 클릭용 한글 조합기
+// keyboard.js — 2벌식/영문(QWERTY) 가상 키보드 + 물리 키(e.code) 시각 피드백 + 클릭용 한글 조합기
 //  - 누름 애니메이션: 살짝 떠오르며 커졌다가 꾹 눌리며 작아진 뒤 제자리 (keyPop keyframes)
 //    + 퍼져 나가는 링 버스트 (::after → keyRing), 색상 테마는 kb-wrap[data-kb-theme] CSS 변수로 전환
+//  - 입력 언어(한글/영어) 감지: 물리 키 e.key(ASCII 영문) · compositionstart/한글 입력 ·
+//    한/영 토글 키(Lang1 / HangulMode / AltRight) · 가상 키보드 한/영 키 → 키캡 라벨과 배지 [한글]/[ENG] 전환
+//    (브라우저는 OS IME 의 첫 키 입력 전 초기 상태를 읽을 수 없어 기본값은 한글이다)
 //  - 모바일(pointer: coarse / ≤640px)은 기본 숨김, 토글 버튼으로 표시
-//  - 가상 키 클릭은 간단한 두벌식 자모 조합기로 음절을 만든다.
+//  - 가상 키 클릭은 간단한 두벌식 자모 조합기로 음절을 만든다 (영문 모드에서는 영문 글자를 그대로 붙인다).
+
+export const INPUT_LANGS = ["ko", "en"];
+export const LANG_BADGE = { ko: "[한글]", en: "[ENG]" };
 
 export const KEY_ROWS = [
   [
-    { code: "KeyQ", label: "ㅂ" },
-    { code: "KeyW", label: "ㅈ" },
-    { code: "KeyE", label: "ㄷ" },
-    { code: "KeyR", label: "ㄱ" },
-    { code: "KeyT", label: "ㅅ" },
-    { code: "KeyY", label: "ㅛ" },
-    { code: "KeyU", label: "ㅕ" },
-    { code: "KeyI", label: "ㅑ" },
-    { code: "KeyO", label: "ㅐ" },
-    { code: "KeyP", label: "ㅔ" },
-    { code: "Backspace", label: "← Back", wide: true }
+    { code: "KeyQ", ko: "ㅂ", en: "Q" },
+    { code: "KeyW", ko: "ㅈ", en: "W" },
+    { code: "KeyE", ko: "ㄷ", en: "E" },
+    { code: "KeyR", ko: "ㄱ", en: "R" },
+    { code: "KeyT", ko: "ㅅ", en: "T" },
+    { code: "KeyY", ko: "ㅛ", en: "Y" },
+    { code: "KeyU", ko: "ㅕ", en: "U" },
+    { code: "KeyI", ko: "ㅑ", en: "I" },
+    { code: "KeyO", ko: "ㅐ", en: "O" },
+    { code: "KeyP", ko: "ㅔ", en: "P" },
+    { code: "Backspace", ko: "← Back", en: "← Back", wide: true }
   ],
   [
-    { code: "KeyA", label: "ㅁ" },
-    { code: "KeyS", label: "ㄴ" },
-    { code: "KeyD", label: "ㅇ" },
-    { code: "KeyF", label: "ㄹ" },
-    { code: "KeyG", label: "ㅎ" },
-    { code: "KeyH", label: "ㅗ" },
-    { code: "KeyJ", label: "ㅓ" },
-    { code: "KeyK", label: "ㅏ" },
-    { code: "KeyL", label: "ㅣ" },
-    { code: "Enter", label: "Enter", wide: true }
+    { code: "KeyA", ko: "ㅁ", en: "A" },
+    { code: "KeyS", ko: "ㄴ", en: "S" },
+    { code: "KeyD", ko: "ㅇ", en: "D" },
+    { code: "KeyF", ko: "ㄹ", en: "F" },
+    { code: "KeyG", ko: "ㅎ", en: "G" },
+    { code: "KeyH", ko: "ㅗ", en: "H" },
+    { code: "KeyJ", ko: "ㅓ", en: "J" },
+    { code: "KeyK", ko: "ㅏ", en: "K" },
+    { code: "KeyL", ko: "ㅣ", en: "L" },
+    { code: "Enter", ko: "Enter", en: "Enter", wide: true }
   ],
   [
-    { code: "ShiftLeft", label: "Shift", wide: true },
-    { code: "KeyZ", label: "ㅋ" },
-    { code: "KeyX", label: "ㅌ" },
-    { code: "KeyC", label: "ㅊ" },
-    { code: "KeyV", label: "ㅍ" },
-    { code: "KeyB", label: "ㅠ" },
-    { code: "KeyN", label: "ㅜ" },
-    { code: "KeyM", label: "ㅡ" },
-    { code: "ShiftRight", label: "Shift", wide: true }
+    { code: "ShiftLeft", ko: "Shift", en: "Shift", wide: true },
+    { code: "KeyZ", ko: "ㅋ", en: "Z" },
+    { code: "KeyX", ko: "ㅌ", en: "X" },
+    { code: "KeyC", ko: "ㅊ", en: "C" },
+    { code: "KeyV", ko: "ㅍ", en: "V" },
+    { code: "KeyB", ko: "ㅠ", en: "B" },
+    { code: "KeyN", ko: "ㅜ", en: "N" },
+    { code: "KeyM", ko: "ㅡ", en: "M" },
+    { code: "ShiftRight", ko: "Shift", en: "Shift", wide: true }
   ],
   [
-    { code: "Space", label: "Space", space: true }
+    { code: "LangToggle", ko: "한/영", en: "한/영", toggle: true, wide: true },
+    { code: "Space", ko: "Space", en: "Space", space: true }
   ]
 ];
 
 const CODE_TO_JAMO = {};
 KEY_ROWS.forEach(function (row) {
   row.forEach(function (k) {
-    if (k.label.length === 1 && /[ㄱ-ㅎㅏ-ㅣ]/.test(k.label)) CODE_TO_JAMO[k.code] = k.label;
+    if (typeof k.ko === "string" && k.ko.length === 1 && /[ㄱ-ㅎㅏ-ㅣ]/.test(k.ko)) CODE_TO_JAMO[k.code] = k.ko;
   });
 });
+
+/* ---------------- 입력 언어 감지 헬퍼 ---------------- */
+
+export function isHangulText(text) {
+  return /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(String(text == null ? "" : text));
+}
+
+export function isAsciiLetter(ch) {
+  return typeof ch === "string" && ch.length === 1 && /[A-Za-z]/.test(ch);
+}
+
+/** PC 키보드의 한/영 전환 키 (Windows 한/영 키 = Lang1/HangulMode, 오른쪽 Alt = AltRight) */
+export function isLangToggleCode(code) {
+  return code === "Lang1" || code === "HangulMode" || code === "AltRight";
+}
+
+/**
+ * 물리 키 이벤트에서 입력 언어 힌트를 판별한다.
+ * @returns {"ko"|"en"|"toggle"|null}
+ */
+export function detectInputLang(e) {
+  if (!e || typeof e !== "object") return null;
+  if (isLangToggleCode(e.code)) return "toggle";
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  const key = e.key;
+  if (typeof key !== "string") return null;
+  if (isAsciiLetter(key)) return "en";
+  if (isHangulText(key)) return "ko";
+  return null;
+}
+
+/**
+ * 입력된 문자열에서 입력 언어 힌트를 판별한다.
+ * @returns {"ko"|"en"|null}
+ */
+export function detectLangFromText(text) {
+  const s = String(text == null ? "" : text);
+  if (isHangulText(s)) return "ko";
+  if (/[A-Za-z]/.test(s)) return "en";
+  return null;
+}
+
+/** 가상 키보드 영문 모드에서 KeyQ→"q" 같은 영문 글자를 돌려준다 */
+export function englishCharForCode(code) {
+  const m = /^Key([A-Z])$/.exec(String(code || ""));
+  return m ? m[1].toLowerCase() : "";
+}
 
 /**
  * 가상 키보드 UI 생성
@@ -60,8 +114,12 @@ export function createKeyboard(options) {
   const rowsEl = options.rowsEl;
   const wrapEl = options.wrapEl;
   const toggleBtn = options.toggleBtn;
+  const badgeEl = options.badgeEl || null;
   const onPress = options.onPress || function () {};
+  const onLangChange = options.onLangChange || function () {};
   const keyEls = {};
+  const keyDefs = {};
+  let lang = "ko"; // 브라우저는 첫 키 입력 전 OS IME 상태를 알 수 없으므로 기본값은 한글
 
   rowsEl.innerHTML = "";
   KEY_ROWS.forEach(function (row) {
@@ -69,18 +127,27 @@ export function createKeyboard(options) {
     rowEl.className = "kb-row";
     row.forEach(function (k) {
       const el = document.createElement("div");
-      el.className = "key" + (k.wide ? " wide" : "") + (k.space ? " space" : "");
+      el.className =
+        "key" +
+        (k.wide ? " wide" : "") +
+        (k.space ? " space" : "") +
+        (k.toggle ? " lang-key" : "");
       el.dataset.code = k.code;
-      el.textContent = k.label;
+      el.textContent = k[lang] || k.ko || "";
       el.setAttribute("role", "button");
-      el.setAttribute("aria-label", k.label);
+      el.setAttribute("aria-label", k.ko === k.en ? k.ko : k.ko + " / " + k.en);
       el.addEventListener("pointerdown", function (e) {
         // preventDefault: 숨김 input 의 포커스가 빠지지 않게 한다
         e.preventDefault();
         pressVisual(k.code);
+        if (k.toggle) {
+          toggleLang();
+          return;
+        }
         onPress(k.code, "virtual");
       });
       keyEls[k.code] = el;
+      keyDefs[k.code] = k;
       rowEl.appendChild(el);
     });
     rowsEl.appendChild(rowEl);
@@ -98,6 +165,56 @@ export function createKeyboard(options) {
     }, 460);
   }
 
+  function applyLang() {
+    Object.keys(keyDefs).forEach(function (code) {
+      const def = keyDefs[code];
+      const el = keyEls[code];
+      if (!el) return;
+      if (def.ko !== def.en) el.textContent = def[lang] || def.ko;
+    });
+    const toggleEl = keyEls.LangToggle;
+    if (toggleEl) {
+      toggleEl.classList.toggle("lang-en", lang === "en");
+      toggleEl.setAttribute("aria-pressed", String(lang === "en"));
+      toggleEl.setAttribute("aria-label", lang === "ko" ? "한/영 전환 (현재 한글)" : "한/영 전환 (현재 English)");
+    }
+    if (badgeEl) {
+      badgeEl.textContent = LANG_BADGE[lang];
+      badgeEl.setAttribute("data-lang", lang);
+      badgeEl.setAttribute("aria-label", "현재 입력 언어: " + (lang === "ko" ? "한글" : "English"));
+    }
+    if (wrapEl) wrapEl.setAttribute("data-input-lang", lang);
+  }
+
+  function setLang(next) {
+    if (next !== "ko" && next !== "en") return lang;
+    if (next === lang) return lang;
+    lang = next;
+    applyLang();
+    onLangChange(lang);
+    return lang;
+  }
+
+  function toggleLang() {
+    setLang(lang === "ko" ? "en" : "ko");
+    return lang;
+  }
+
+  /** 물리 키 이벤트로 입력 언어 전환/감지 */
+  function handleKeyEvent(e) {
+    const hint = detectInputLang(e);
+    if (hint === "toggle") toggleLang();
+    else if (hint === "ko" || hint === "en") setLang(hint);
+    return lang;
+  }
+
+  /** 입력 문자열로 언어 감지 (조합 중/확정 텍스트) */
+  function handleText(text) {
+    const hint = detectLangFromText(text);
+    if (hint) setLang(hint);
+    return lang;
+  }
+
   let visible = true;
   function setVisible(next) {
     visible = !!next;
@@ -111,10 +228,17 @@ export function createKeyboard(options) {
     if (options.onToggle) options.onToggle(visible);
   });
 
+  applyLang();
+
   return {
     pressVisual: pressVisual,
     setVisible: setVisible,
-    isVisible: function () { return visible; }
+    isVisible: function () { return visible; },
+    setLang: setLang,
+    toggleLang: toggleLang,
+    getLang: function () { return lang; },
+    handleKeyEvent: handleKeyEvent,
+    handleText: handleText
   };
 }
 
@@ -230,6 +354,13 @@ export function createVirtualComposer() {
     state.text += " ";
   }
 
+  /** 영문 모드 등에서 글자 하나를 조합기 버퍼에 그대로 붙인다 */
+  function pressChar(ch) {
+    if (!ch) return;
+    commitSyl();
+    state.text += ch;
+  }
+
   function backspace() {
     const syl = state.syl;
     if (syl) {
@@ -284,6 +415,7 @@ export function createVirtualComposer() {
     pressCode: pressCode,
     pressJamo: pressJamo,
     pressSpace: pressSpace,
+    pressChar: pressChar,
     backspace: backspace,
     reset: reset,
     getState: getState

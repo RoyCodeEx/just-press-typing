@@ -146,6 +146,35 @@ export function playClear() {
   }
 }
 
+/**
+ * 완료(ready) 상태에서 다음 구간(낱말/문장/줄)으로 넘어갈 때의 부드러운 진행음.
+ * Space 와 Enter 어느 쪽으로 넘겨도 똑같이 들린다.
+ */
+export function playAdvance() {
+  if (currentMode === "off") return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  tone(ctx, now, "sine", 880, 1174.66, 0.09, 0.12, 0);
+  noiseBurst(ctx, now, 0.022, 1500, 1.6, 0.08);
+}
+
+/**
+ * 한 판(덱 전체)을 모두 끝냈을 때의 맑은 '띵' 완료 벨.
+ * Space 와 Enter 어느 쪽으로 마무리해도 똑같이 들린다.
+ */
+export function playComplete() {
+  if (currentMode === "off") return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  // E6 → C7 두 음 벨 + 아주 짧은 반짝임
+  tone(ctx, now, "sine", 1318.51, 1318.51, 0.42, 0.12, 0);
+  tone(ctx, now, "sine", 2093, 2093, 0.78, 0.18, 0.085);
+  tone(ctx, now, "sine", 4186, 4186, 0.28, 0.05, 0.085);
+  noiseBurst(ctx, now, 0.03, 5200, 2.0, 0.06, "highpass");
+}
+
 /** UI 확인음 (복사 완료 등) */
 export function playUiTick() {
   if (currentMode === "off") return;

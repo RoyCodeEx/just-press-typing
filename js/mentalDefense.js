@@ -1,6 +1,9 @@
 // mentalDefense.js — 🛡️ 멘탈 방어전 (구 '산성비' 리뉴얼)
 //  "오늘 받은 스트레스, 키보드로 다 쳐서 날린다."
-//  - 위에서 떨어지는 스트레스 단어를 완성해서 격파 (캔버스 렌더링 + 파티클)
+//  - 위에서 떨어지는 스트레스 단어를 그대로 치면 앰버/골드 락온 표시 → Enter 또는 Space 로 격파
+//    (자동 격파 금지: 정확히 일치해도 Enter/Space 를 눌러야 파편·효과음·점수·스트레스 감소가 일어난다)
+//  - Space 는 preventDefault 로 공백 문자를 남기지 않는다 (물리 키보드·가상 키보드 모두)
+//  - 캔버스 렌더링 + 파티클
 //  - 스트레스 지수 100% → 0% 달성 시 "오늘 하루, 잘 버텼다!" 클리어
 //  - 목숨 3개: 단어가 바닥에 닿으면 목숨 -1, 스트레스 +4%
 //  - 타격감 4종: 파편 폭발 · 격파 효과음 · 스트레스 게이지 · 콤보 진화(앰버→네온 오렌지→골드, ×2/×3)
@@ -65,6 +68,7 @@ export function createMentalDefense(options) {
   let rings = [];
   let typed = "";
   let composing = false;
+  let tailWord = null; // 격파 직후 IME 조합 종료가 남기는 잔여 입력을 한 번 흡수하기 위한 표식
   let spawnTimer = 0;
   let lastStatsAt = 0;
   let shakeUntil = 0;
@@ -143,6 +147,7 @@ export function createMentalDefense(options) {
     rings = [];
     typed = "";
     composing = false;
+    tailWord = null;
     spawnTimer = 0;
     shakeUntil = 0;
     if (input) input.value = "";
@@ -224,12 +229,20 @@ export function createMentalDefense(options) {
     onStats(s);
   }
 
+  function currentLockOn() {
+    if (state !== "running" || !typed) return null;
+    const primary = findPrimary(typed);
+    return primary && primary.word === typed ? primary : null;
+  }
+
   function updateMirror(v) {
     if (!mirror) return;
     if (!v) {
-      mirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치세요 — 완성하면 펑! 💥</span>';
+      mirror.innerHTML = '<span class="placeholder">떨어지는 단어를 따라 치고 Enter / Space로 펑! 💥</span>';
+      if (mirror.classList) mirror.classList.remove("locked");
     } else {
       mirror.textContent = v;
+      if (mirror.classList) mirror.classList.toggle("locked", !!currentLockOn());
     }
   }
 
@@ -367,11 +380,32 @@ export function createMentalDefense(options) {
       if (!isComposing) missTyped(v);
       return;
     }
-    if (primary.word === v) {
-      destroyDrop(primary);
-      return;
-    }
-    // 아직 단어의 앞부분 — 하이라이트만 하고 조합 확정 대기
+    // 단어와 정확히 일치해도 여기서는 격파하지 않는다 — 락온(조준) 표시만 하고 Enter/Space 대기
+  }
+
+  function swallowTailValue(val) {
+    if (tailWord == null) return false;
+    const s = String(val == null ? "" : val);
+    if (s === "" || s.trim() === "" || s === tailWord || s.trim() === tailWord) return true;
+    tailWord = null;
+    return false;
+  }
+
+  /**
+   * Enter / Space 입력: 현재 친 텍스트가 떨어지는 단어와 정확히 일치(락온)할 때만 격파한다.
+   * 일치하지 않으면 아무 일도 하지 않는다.
+   * @param {object} [keyEvent] keydown 이벤트(조합 중 여부 판단용)
+   */
+  function submit(keyEvent) {
+    if (state !== "running") return false;
+    const lock = currentLockOn();
+    if (!lock) return false;
+    const wasComposing = composing || !!(keyEvent && (keyEvent.isComposing || keyEvent.keyCode === 229));
+    const word = lock.word;
+    destroyDrop(lock);
+    // 조합(IME) 중 Enter/Space 로 격파했다면, 뒤따라오는 compositionend/input 잔여물을 한 번 흡수
+    tailWord = wasComposing ? word : null;
+    return true;
   }
 
   function missTyped(v) {
@@ -449,16 +483,17 @@ export function createMentalDefense(options) {
   function onInputEvent(e) {
     if (state !== "running") return;
     const v = input.value;
+    if (tailWord != null && swallowTailValue(v)) {
+      if (input.value !== "") input.value = "";
+      typed = "";
+      updateMirror("");
+      return;
+    }
     const comp = !!(e && e.isComposing) || composing;
     if (comp) {
-      // 조합 중: 맞는 단어가 완성되면 즉시 격파, 아니면 대기
-      const primary = findPrimary(v);
-      if (primary && primary.word === v) {
-        destroyDrop(primary);
-      } else {
-        typed = v;
-        updateMirror(v);
-      }
+      // 조합 중: 표시만 갱신 (격파는 Enter/Space 를 눌러야 일어난다)
+      typed = v;
+      updateMirror(v);
       return;
     }
     evaluate(v, false);
@@ -466,19 +501,39 @@ export function createMentalDefense(options) {
 
   function onCompositionStart() {
     if (state !== "running") return;
+    tailWord = null; // 새 조합 시작은 새 입력
     composing = true;
   }
 
   function onCompositionEnd() {
     if (state !== "running") return;
     composing = false;
+    if (tailWord != null && swallowTailValue(input.value)) {
+      if (input.value !== "") input.value = "";
+      typed = "";
+      updateMirror("");
+      return;
+    }
     evaluate(input.value, false);
+  }
+
+  function onKeyDown(e) {
+    if (state !== "running") return;
+    const isEnter = e.code === "Enter" || e.code === "NumpadEnter" || e.key === "Enter";
+    const isSpace = e.code === "Space" || e.key === " ";
+    if (!isEnter && !isSpace) return;
+    // Space 는 기본 동작(공백 삽입/스크롤)과 Enter 줄바꿈을 막는다
+    e.preventDefault();
+    e.__jptAdvanceHandled = true;
+    if (e.repeat) return;
+    submit(e);
   }
 
   if (input) {
     input.addEventListener("compositionstart", onCompositionStart);
     input.addEventListener("compositionend", onCompositionEnd);
     input.addEventListener("input", onInputEvent);
+    input.addEventListener("keydown", onKeyDown);
   }
 
   if (typeof globalThis.ResizeObserver === "function" && canvas) {
@@ -564,41 +619,63 @@ export function createMentalDefense(options) {
   /* ---------------- 그리기 ---------------- */
 
   function drawDrops() {
-    ctx.font = "800 19px " + FONT_STACK;
+    const baseFont = "800 19px " + FONT_STACK;
+    ctx.font = baseFont;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const primary = typed ? findPrimary(typed) : null;
+    const locked = currentLockOn();
     const floor = height - 12;
+    const now = performance.now();
 
     for (let i = 0; i < drops.length; i++) {
       const d = drops[i];
-      const isPrefix = typed && d.word.indexOf(typed) === 0;
-      const isPrimary = d === primary;
+      const isLocked = d === locked;
+      const isPrefix = !isLocked && typed && d.word.indexOf(typed) === 0;
       const danger = d.y + d.h > floor - 56;
 
       ctx.save();
-      if (isPrimary) {
-        ctx.shadowColor = colors.accent;
-        ctx.shadowBlur = 16;
+      ctx.font = baseFont;
+
+      if (isLocked) {
+        // 락온: 앰버/골드 타깃 글로우 + 바깥 조준선 + "Enter / Space!" 캡션
+        const pulse = 0.5 + 0.5 * Math.sin(now / 110);
+        ctx.shadowColor = colors.gold;
+        ctx.shadowBlur = 18 + pulse * 12;
+        ctx.strokeStyle = colors.gold;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, d.x - 5, d.y - 5, d.w + 10, d.h + 10, 23);
+        ctx.stroke();
+        roundRectPath(ctx, d.x, d.y, d.w, d.h, 19);
+        ctx.fillStyle = colors.accent;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = colors.gold;
+        ctx.stroke();
+        ctx.fillStyle = "#141821";
+        ctx.fillText(d.word, d.x + d.w / 2, d.y + d.h / 2 + 1);
+        ctx.font = "800 11px " + FONT_STACK;
+        ctx.fillStyle = colors.gold;
+        ctx.fillText("Enter / Space!", d.x + d.w / 2, d.y - 9);
+        ctx.restore();
+        continue;
+      }
+
+      if (isPrefix) {
+        ctx.shadowColor = colors.composing;
+        ctx.shadowBlur = 10;
       }
       roundRectPath(ctx, d.x, d.y, d.w, d.h, 19);
-      if (isPrimary) {
-        ctx.fillStyle = colors.accent;
-      } else if (isPrefix) {
-        ctx.fillStyle = colors.composingBg || colors.surface2;
-      } else {
-        ctx.fillStyle = colors.surface2;
-      }
+      ctx.fillStyle = isPrefix ? (colors.composingBg || colors.surface2) : colors.surface2;
       ctx.fill();
       ctx.shadowBlur = 0;
-      ctx.lineWidth = isPrimary ? 2.5 : 1.5;
-      if (isPrimary) ctx.strokeStyle = colors.accent;
-      else if (isPrefix) ctx.strokeStyle = colors.composing;
+      ctx.lineWidth = 1.5;
+      if (isPrefix) ctx.strokeStyle = colors.composing;
       else if (danger) ctx.strokeStyle = colors.wrong;
       else ctx.strokeStyle = colors.border;
       ctx.stroke();
 
-      ctx.fillStyle = isPrimary ? "#141821" : danger ? colors.wrong : colors.fg;
+      ctx.fillStyle = danger ? colors.wrong : colors.fg;
       ctx.fillText(d.word, d.x + d.w / 2, d.y + d.h / 2 + 1);
       ctx.restore();
     }
@@ -721,6 +798,7 @@ export function createMentalDefense(options) {
     rings = [];
     typed = "";
     composing = false;
+    tailWord = null;
     if (input) input.value = "";
     updateMirror("");
     draw(0);
@@ -743,6 +821,11 @@ export function createMentalDefense(options) {
     resize: resize,
     refreshTheme: refreshTheme,
     setVirtualText: setVirtualText,
+    submit: submit,
+    getLockOn: function () {
+      const lock = currentLockOn();
+      return lock ? lock.word : null;
+    },
     isRunning: function () { return state === "running"; },
     getState: function () { return state; }
   };

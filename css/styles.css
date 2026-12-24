@@ -992,6 +992,32 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
   flex-wrap: wrap;
 }
 
+/* 현재 입력 언어 배지 [한글] / [ENG] — 한눈에 구분 */
+.kb-lang-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(var(--kb-accent-rgb), 0.6);
+  background: rgba(var(--kb-accent-rgb), 0.16);
+  color: var(--kb-accent);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.kb-lang-badge[data-lang="en"] {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+html[data-theme="light"] .kb-lang-badge[data-lang="en"] {
+  color: #0369a1;
+}
+
 .kb-themes {
   display: inline-flex;
   align-items: center;
@@ -1083,6 +1109,28 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
 
 .key.wide { flex: 1.6 1 0; max-width: 92px; min-width: 64px; font-size: 11px; color: var(--muted); }
 .key.space { flex: 1 1 auto; max-width: 300px; min-width: 220px; color: var(--muted); letter-spacing: 0.06em; }
+
+/* 한/영 전환 키: 영문 모드가 되면 파랗게 켜져 지금 상태를 바로 보여 준다 */
+.key.lang-key {
+  max-width: 92px;
+  min-width: 64px;
+  color: var(--kb-accent);
+  border-color: rgba(var(--kb-accent-rgb), 0.45);
+}
+.key.lang-key.lang-en {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  border-color: #38bdf8;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22), 0 0 0 2px rgba(56, 189, 248, 0.28);
+}
+html[data-theme="light"] .key.lang-key.lang-en { color: #0369a1; }
+
+/* 멘탈 방어전 락온 상태 입력 미러 */
+.input-mirror.locked {
+  color: var(--gold, #fde047);
+  font-weight: 800;
+  text-shadow: 0 0 10px rgba(253, 224, 71, 0.45);
+}
 
 /* 퍼져 나가는 링 버스트 (::after) */
 .key::after {

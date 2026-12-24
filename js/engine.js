@@ -194,7 +194,11 @@ export class TypingEngine {
   updateComposition(rawValue) {
     if (this.finished || this.ready) return;
     this.isComposing = true;
-    const v = String(rawValue == null ? "" : rawValue).replace(IGNORED_INPUT, "");
+    let v = String(rawValue == null ? "" : rawValue).replace(IGNORED_INPUT, "");
+    // 새 구간 첫 글자 앞에 스며든 공백(IME/모바일 키보드 잔여물)은 조합 표시에서도 제거
+    if (this.ignoreLeadingSpace && this.committed.length === 0) {
+      v = v.replace(/^\s+/, "");
+    }
     if (v.length) this.ensureStart();
     if (v.length < this.committed.length) {
       this.deleteTo(v.length);
@@ -255,12 +259,22 @@ export class TypingEngine {
   /** 가상 키보드(클릭) 입력: 전체 텍스트와 "조합 중 음절 시작 위치"를 받는다 */
   setVirtualValue(text, composingStart) {
     if (this.finished || this.ready) return;
-    const v = String(text == null ? "" : text).replace(IGNORED_INPUT, "");
+    let v = String(text == null ? "" : text).replace(IGNORED_INPUT, "");
+    let rawStart = typeof composingStart === "number" ? composingStart : v.length;
+    // 새 구간 첫 글자 앞에 스며든 공백(가상 키보드 Space 잔여물 등) 제거
+    if (this.ignoreLeadingSpace && this.committed.length === 0) {
+      const lead = v.match(/^\s+/);
+      if (lead) {
+        const cut = lead[0].length;
+        v = v.slice(cut);
+        rawStart = Math.max(0, rawStart - cut);
+      }
+    }
     if (v.length) this.ensureStart();
     if (v.length < this.committed.length) {
       this.deleteTo(v.length);
     }
-    let start = typeof composingStart === "number" ? composingStart : v.length;
+    let start = rawStart;
     start = Math.max(this.committed.length, Math.min(start, v.length));
 
     const previewRest = v.slice(this.committed.length);
@@ -343,6 +357,10 @@ export class TypingEngine {
 
   isReady() {
     return this.ready && !this.finished;
+  }
+
+  isLastSegment() {
+    return this.segIndex >= this.segments.length - 1;
   }
 
   /**
