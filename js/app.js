@@ -294,14 +294,6 @@ function makeCaret() {
   return c;
 }
 
-function makeReadyBadge() {
-  const b = document.createElement("span");
-  b.className = "ready-badge";
-  b.setAttribute("role", "status");
-  b.textContent = "완료! Space / Enter";
-  return b;
-}
-
 function renderCharsInto(container, target, committed, composing, status) {
   container.textContent = "";
   const comp = composing || "";
@@ -337,7 +329,6 @@ function renderPoem(snap, deck) {
       lineEl = document.createElement("div");
       lineEl.className = "poem-line active" + (snap.ready && !snap.finished ? " ready" : "");
       renderCharsInto(lineEl, snap.target, snap.committed, snap.composing, snap.status);
-      if (snap.ready && !snap.finished) lineEl.appendChild(makeReadyBadge());
     } else if (i === si + 1) {
       lineEl = document.createElement("div");
       lineEl.className = "poem-line next";
@@ -401,6 +392,8 @@ function renderTyping(snap) {
 
   const ready = !!snap.ready && !snap.finished;
   const isLastSegment = snap.segIndex >= snap.segmentsCount - 1;
+  const hasWrong = (snap.wrongCount || 0) > 0;
+  const atEnd = !!snap.atEnd;
   typingPanel.classList.toggle("is-ready", ready);
   typingHint.classList.toggle("ready", ready);
   typingTarget.classList.toggle("done-target", ready);
@@ -412,13 +405,14 @@ function renderTyping(snap) {
     wordQueue.hidden = true;
     typingTarget.classList.remove("word-target");
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
-    if (ready) typingTarget.appendChild(makeReadyBadge());
     typingHint.textContent = ready
       ? (isLastSegment
           ? "문장 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
           : "문장 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 다음 문장")
-      : snap.needsFix
-        ? "빨간 글자가 남았어요. Backspace로 지우고 다시 입력하세요."
+      : hasWrong
+        ? (atEnd
+            ? "빨간 글자가 있어요. Backspace로 고치거나 Space 또는 Enter로 다음 문장"
+            : "빨간 글자가 있어요. Backspace로 고치거나 Enter로 다음 문장")
         : "문장 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음";
   } else if (app.mode === "word") {
     typingTarget.hidden = false;
@@ -426,14 +420,13 @@ function renderTyping(snap) {
     wordQueue.hidden = false;
     typingTarget.classList.add("word-target");
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
-    if (ready) typingTarget.appendChild(makeReadyBadge());
     renderWordQueue(snap);
     typingHint.textContent = ready
       ? (isLastSegment
           ? "낱말 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
           : "낱말 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 다음 낱말")
-      : snap.needsFix
-        ? "빨간 글자를 Backspace로 고쳐 주세요."
+      : hasWrong
+        ? "빨간 글자가 있어요. Backspace로 고치거나 Space 또는 Enter로 다음 낱말"
         : "낱말 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음 낱말";
   } else if (app.mode === "long") {
     typingTarget.hidden = true;
@@ -444,11 +437,13 @@ function renderTyping(snap) {
       ? (isLastSegment
           ? "줄 " + snap.segmentsCount + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 결과 보기"
           : "줄 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " 완료! Space 또는 Enter로 다음 줄")
-      : snap.needsFix
-        ? "빨간 글자를 Backspace로 고쳐 주세요."
+      : hasWrong
+        ? (atEnd
+            ? "빨간 글자가 있어요. Backspace로 고치거나 Space 또는 Enter로 다음 줄"
+            : "빨간 글자가 있어요. Backspace로 고치거나 Enter로 다음 줄")
         : "줄 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음 줄";
   }
-  typingHint.classList.toggle("warn", !!snap.needsFix && !ready);
+  typingHint.classList.toggle("warn", hasWrong && !ready);
   updateChips(snap);
 }
 
@@ -841,13 +836,31 @@ function isAdvanceKey(e) {
   );
 }
 
+function isSpaceEvent(e) {
+  return e.code === "Space" || e.key === " ";
+}
+
 /**
- * 완료(ready) 상태에서 Space/Enter 로 다음 구간/결과로 진행한다.
+ * 이 키(Space/Enter)로 지금 다음 구간으로 진행할 수 있는지.
+ *  - Enter: 1글자 이상 입력했으면 오타·미완성이어도 진행
+ *  - Space: 완료 상태 / 낱말처럼 공백 없는 목표 / 목표 끝까지 입력(오타 포함)일 때만 진행
+ *           (문장 중간의 Space 는 단어 사이 공백 입력으로 둔다)
+ */
+function engineCanAdvanceWith(e) {
+  if (!app.engine || app.engine.finished) return false;
+  if (!app.engine.canAdvance()) return false;
+  if (app.engine.isReady()) return true;
+  if (isSpaceEvent(e)) return app.engine.canAdvanceWithSpace();
+  return true;
+}
+
+/**
+ * 완료(ready) 상태 또는 오타·미완성 상태에서 Space/Enter 로 다음 구간/결과로 진행한다.
  * IME 조합 중에 호출되면 input.value 를 바로 비우지 않고(keepInput),
  * 뒤따라오는 compositionend·input 잔여 이벤트를 무시한 뒤 조용히 비운다.
  */
 function advanceFromReady(composing) {
-  if (!app.engine || !app.engine.isReady()) return false;
+  if (!app.engine || !app.engine.canAdvance()) return false;
   const wasFinal = app.engine.isLastSegment();
   const keepInput = !!composing;
   if (keepInput) beginImeTailSuppress();
@@ -896,7 +909,7 @@ function wireTypingInput() {
     if (isModalOpen()) return;
     if (app.mode === "mental" || !app.engine) return;
     if (!isAdvanceKey(e)) return;
-    if (!app.engine.isReady()) return;
+    if (!engineCanAdvanceWith(e)) return;
     e.preventDefault();
     e.__jptAdvanceHandled = true;
     if (e.repeat) return;
@@ -945,20 +958,20 @@ function handleVirtualKey(code) {
 
   if (!app.engine || app.engine.finished) return;
 
-  // 완료(ready) 상태: 가상 키보드의 Space / Enter 로 다음 구간 진행 (물리 키와 같은 소리 피드백)
-  if (app.engine.ready) {
-    if (code === "Space" || code === "Enter") {
-      composer.reset("");
-      typeInput.value = "";
-      const wasFinal = app.engine.isLastSegment();
-      const advanced = app.engine.advance();
-      if (advanced) {
-        if (wasFinal || app.engine.finished) Sound.playComplete();
-        else Sound.playAdvance();
-      }
+  // 완료(ready) 또는 오타·미완성 상태: 가상 키보드의 Space / Enter 로 다음 구간 진행 (물리 키와 같은 소리 피드백)
+  const advKey = code === "Space" || code === "Enter";
+  if (advKey && app.engine.canAdvance() && (app.engine.isReady() || code === "Enter" || app.engine.canAdvanceWithSpace())) {
+    composer.reset("");
+    typeInput.value = "";
+    const wasFinal = app.engine.isLastSegment();
+    const advanced = app.engine.advance();
+    if (advanced) {
+      if (wasFinal || app.engine.finished) Sound.playComplete();
+      else Sound.playAdvance();
     }
     return;
   }
+  if (app.engine.ready) return;
 
   Sound.playKey(code);
   const current = app.engine.committed + app.engine.composing;
@@ -1367,8 +1380,8 @@ function wireStaticHandlers() {
       }
     }
 
-    // 완료(ready) 상태: 포커스가 숨김 input 밖(BODY/버튼)에 있어도 Space/Enter 로 진행
-    if (app.mode !== "mental" && app.engine && app.engine.isReady() && advanceKey && ae !== typeInput && !interactive) {
+    // 완료(ready)·오타·미완성 상태: 포커스가 숨김 input 밖(BODY/버튼)에 있어도 Space/Enter 로 진행
+    if (app.mode !== "mental" && app.engine && advanceKey && engineCanAdvanceWith(e) && ae !== typeInput && !interactive) {
       e.preventDefault();
       e.__jptAdvanceHandled = true;
       if (kb) kb.pressVisual(e.code);

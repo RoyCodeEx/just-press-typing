@@ -7,8 +7,11 @@
 //    · advance() 를 호출해야(앱에서는 Space 또는 Enter) 다음 구간으로 넘어가거나 판을 끝낸다.
 //    · 완료 상태에서는 input.value 를 건드리지 않는다 — 조합 중인 한글 IME 를 강제로 비우면
 //      버퍼에 남은 음절이 다시 들어와 "알알림장" 같은 중복 입력이 생기기 때문.
-//  - 오타 규칙: 오타가 확정된 자리에서 입력을 멈추고 빨간 표시 → Backspace 로 지우고 다시 입력
+//  - 오타 규칙: 오타가 확정돼도 입력을 멈추지 않는다(빨간 표시만 남김) → 그대로 이어 치거나 Backspace 로 고친다
 //    · 같은 자리의 반복 오타는 최초 1회만 오타 수에 기록
+//  - 오타·미입력 상태로도 진행 가능: 글자를 1개 이상 입력했으면 Enter/Space 로 다음 구간으로 넘어간다.
+//    · 낱말처럼 공백이 없는 목표는 Space 로도 진행, 문장·장문은 끝까지 치면(오타가 있어도) Space 로 진행
+//    · 남은(건너뛴) 글자와 조합 중이던 글자는 오타 수(errorCount)에 반영되어 정확도가 정직하게 내려간다
 //  - 타수(CPM): 국내 표준 자소(타) 단위 — NFD 자소 1개 = 1타, 공백·문장부호·숫자도 1타
 //  - 정확도: 정타 확정 수 / (정타 확정 수 + 최초 오타 수)
 //  - 콤보/최고 콤보(스트릭), 글자별 오타 맵(charErrors, v2 예약 필드) 수집
@@ -126,6 +129,11 @@ export class TypingEngine {
   snapshot() {
     const lastWrong =
       this.committed.length > 0 && this.status[this.committed.length - 1] === "wrong";
+    let wrongCount = 0;
+    for (let i = 0; i < this.committed.length; i++) {
+      if (this.status[i] === "wrong") wrongCount += 1;
+    }
+    const typedLen = this.committed.length + this.composing.length;
     return {
       segIndex: this.segIndex,
       segmentsCount: this.segments.length,
@@ -141,7 +149,10 @@ export class TypingEngine {
       jamo: this.stats.jamo,
       finished: this.finished,
       ready: this.ready,
-      needsFix: lastWrong
+      needsFix: lastWrong,
+      wrongCount: wrongCount,
+      atEnd: typedLen >= this.target.length,
+      canAdvance: this.canAdvance()
     };
   }
 
@@ -202,6 +213,13 @@ export class TypingEngine {
     if (v.length) this.ensureStart();
     if (v.length < this.committed.length) {
       this.deleteTo(v.length);
+    }
+    // 목표를 오타 포함으로 이미 다 채운 뒤의 추가 조합은 받지 않는다
+    if (this.committed.length >= this.target.length) {
+      this.composing = "";
+      this.syncInput();
+      this.emitUpdate();
+      return;
     }
     const rest = v.slice(this.committed.length);
 
@@ -325,8 +343,7 @@ export class TypingEngine {
         }
         this.stats.combo = 0;
         this.onCharCommit({ index: idx, char: ch, expected: expected, ok: false });
-        // 오타 자리에서 멈춘다: Backspace 로 지우고 다시 입력해야 이어서 진행
-        break;
+        // 오타가 나도 멈추지 않는다: 빨간 표시만 남기고 그대로 이어서 입력할 수 있다
       }
     }
   }
@@ -359,18 +376,63 @@ export class TypingEngine {
     return this.ready && !this.finished;
   }
 
+  /** 글자를 1개 이상 입력했으면(조합 중 포함) 오타·미완성 상태에서도 다음 구간으로 진행할 수 있다 */
+  canAdvance() {
+    if (this.finished) return false;
+    if (this.ready) return true;
+    return this.committed.length > 0 || this.composing.length > 0;
+  }
+
+  /**
+   * Space 로도 진행할 수 있는지:
+   *  - 완료(ready) 상태
+   *  - 목표에 공백이 없는 구간(낱말) → 1글자 이상 입력했으면 언제든
+   *  - 목표 끝까지 입력했거나(오타 포함) 조합 글자가 끝까지 닿았을 때
+   *  - 문장 중간(아직 칠 글자가 남음)이면 Space 는 입력 글자로 둔다
+   */
+  canAdvanceWithSpace() {
+    if (this.finished) return false;
+    if (this.ready) return true;
+    if (!this.canAdvance()) return false;
+    if (this.target.indexOf(" ") === -1) return true;
+    if (this.committed.length >= this.target.length) return true;
+    if (this.composing && this.committed.length + this.composing.length >= this.target.length) return true;
+    return false;
+  }
+
+  /**
+   * 완성되지 않은 구간을 진행할 때: 조합 중이던 글자를 확정 판정하고,
+   * 남은(건너뛴) 글자는 미입력 오타로 오타 수에 반영한다(정확도 정직 계산).
+   */
+  finalizeIncomplete() {
+    if (this.composing) {
+      const rest = this.composing;
+      this.composing = "";
+      this.isComposing = false;
+      this.gradeText(rest);
+    }
+    for (let i = this.committed.length; i < this.target.length; i++) {
+      this.status[i] = "missed";
+      const expected = this.target[i];
+      this.stats.errors += 1;
+      this.stats.combo = 0;
+      this.stats.charErrors[expected] = (this.stats.charErrors[expected] || 0) + 1;
+    }
+  }
+
   isLastSegment() {
     return this.segIndex >= this.segments.length - 1;
   }
 
   /**
-   * 완료(ready) 상태에서 다음 구간으로 이동하거나 판을 끝낸다.
+   * 완료(ready) 상태 또는 오타·미완성 상태(1글자 이상 입력)에서 다음 구간으로 이동하거나 판을 끝낸다.
    * @param {object} [opts] { keepInput: true } → input.value 를 건드리지 않는다 (IME 조합 중 호출 시)
    */
   advance(opts) {
     if (this.finished) return false;
-    if (!this.ready) return false;
+    if (!this.canAdvance()) return false;
     const keepInput = !!(opts && opts.keepInput);
+    if (!this.ready) this.finalizeIncomplete();
     const doneIndex = this.segIndex;
     if (doneIndex >= this.segments.length - 1) {
       this.finish(keepInput);
