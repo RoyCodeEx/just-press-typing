@@ -235,6 +235,7 @@ export function createMentalDefense(options) {
   function resize() {
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
+    const prevHeight = height;
     width = Math.max(200, Math.round(rect.width) || 320);
     height = Math.max(200, Math.round(rect.height) || 300);
     dpr = Math.min(2, globalThis.devicePixelRatio || 1);
@@ -242,6 +243,16 @@ export function createMentalDefense(options) {
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     colors = readColors();
+    // 캔버스 높이가 바뀌면(가상 키보드 표시/숨김 전환) 떨어지는 단어의 세로 위치를 비율로 맞춰
+    // 바닥 아래로 밀려 갑자기 놓침 처리되지 않도록 한다. floor / dangerLine 은 height 에서 매 프레임 계산된다.
+    if (prevHeight > 0 && prevHeight !== height) {
+      const ratio = height / prevHeight;
+      const floorY = Math.max(0, height - FLOOR_INSET);
+      drops.forEach(function (d) {
+        // 위에서 막 생성된 단어(y < 0)는 그대로 두고, 바닥 아래로 밀린 경우만 floor 위로 올린다
+        d.y = Math.min(d.y * ratio, Math.max(0, floorY - d.h));
+      });
+    }
     // 화면 밖으로 나간 단어는 안쪽으로 다시 배치
     drops.forEach(function (d) {
       d.x = clamp(d.x, 6, Math.max(6, width - d.w - 6));

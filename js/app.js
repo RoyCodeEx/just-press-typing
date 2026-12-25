@@ -44,6 +44,7 @@ const copyBtn = $("copyBtn");
 const nextBtn = $("nextBtn");
 const retryBtn = $("retryBtn");
 const resultAd = $("resultAd");
+const resultNextHint = $("resultNextHint");
 const kbWrap = $("kbWrap");
 const kbToggle = $("kbToggle");
 const kbRows = $("kbRows");
@@ -81,6 +82,7 @@ const hud = createHud(document);
 const composer = createVirtualComposer();
 let kb = null;
 let toastTimer = 0;
+let kbResizeTimer = 0;
 
 /* ---------------- IME 조합 잔여물 가드 ----------------
    완료(ready) 상태에서 Space/Enter 로 다음 구간에 넘어갈 때 IME 조합이 아직 열려 있을 수 있다.
@@ -481,6 +483,7 @@ function createTypingEngine(segments, meta) {
 }
 
 function loadShortDeck() {
+  hideResult();
   const decks = shortDecks();
   if (!decks.length) return;
   let deck = decks.find(function (d) { return d.deckId === app.variant.short; }) || decks[0];
@@ -502,6 +505,7 @@ function loadShortDeck() {
 }
 
 function loadWordRound(sameOrder) {
+  hideResult();
   const decks = wordDecks();
   if (!decks.length) return;
   let deck = decks.find(function (d) { return d.deckId === app.variant.word; }) || decks[0];
@@ -524,6 +528,7 @@ function loadWordRound(sameOrder) {
 }
 
 function loadLongDeck() {
+  hideResult();
   const decks = longDecks();
   if (!decks.length) return;
   let deck = decks.find(function (d) { return d.deckId === app.variant.long; }) || decks[0];
@@ -589,6 +594,57 @@ function metricEl(label, value, deltaText, deltaClass) {
   return box;
 }
 
+/* ---------------- 다음 덱 안내 ----------------
+   덱 완료 → 결과 카드 → Enter/버튼으로 다음 덱 이어서 → 다시 결과 카드 흐름을
+   한눈에 보이도록 "다음에 이어질 덱"과 그 이름을 결과 카드에 표시한다. */
+function nextDeckInfo(mode) {
+  const decks = mode === "short" ? shortDecks() : mode === "word" ? wordDecks() : mode === "long" ? longDecks() : [];
+  if (!decks.length) return null;
+  const cur = app.variant[mode];
+  const i = decks.findIndex(function (d) { return d.deckId === cur; });
+  const next = decks[(i + 1 + decks.length) % decks.length] || decks[0];
+  const baseName = (next.emoji ? next.emoji + " " : "") + next.title;
+  const name = mode === "long" ? baseName + (next.author ? " (" + next.author + ")" : "") : baseName;
+  const count = next.items ? next.items.length : (next.lines ? next.lines.length : 0);
+  return {
+    deckId: next.deckId,
+    name: name,
+    count: count,
+    deckCount: decks.length,
+    same: decks.length === 1 || next.deckId === cur
+  };
+}
+
+function setResultNextGuidance(mode) {
+  const info = nextDeckInfo(mode);
+  if (mode === "mental") {
+    nextBtn.textContent = "한 판 더";
+    if (resultNextHint) resultNextHint.textContent = "Enter 또는 [다시 도전]으로 한 판 더 도전해요.";
+    return;
+  }
+  const unit = mode === "short" ? "단문 덱" : mode === "word" ? "낱말 덱" : "작품";
+  const itemUnit = mode === "short" ? "문장" : mode === "word" ? "낱말" : "줄";
+  if (!info) {
+    nextBtn.textContent = "다음 " + unit;
+    if (resultNextHint) resultNextHint.textContent = "";
+    return;
+  }
+  if (info.same) {
+    nextBtn.textContent = unit + " 다시 하기";
+    if (resultNextHint) {
+      resultNextHint.textContent = mode === "short" && info.deckCount === 1
+        ? "Enter로 같은 단문 덱(" + info.name + ")을 처음부터 다시 시작해요 · 지금은 단문 덱이 이 1개뿐이에요."
+        : "Enter로 같은 " + unit + "(" + info.name + ")을 처음부터 다시 시작해요.";
+    }
+    return;
+  }
+  nextBtn.textContent = "다음 " + unit + ": " + info.name + " ▶";
+  if (resultNextHint) {
+    resultNextHint.textContent = "Enter로 다음 " + unit + " " + info.name +
+      (info.count ? " (" + itemUnit + " " + info.count + "개)" : "") + " 이어서";
+  }
+}
+
 function renderResultCard(meta, res, saved) {
   resultTitle.textContent = meta.title;
   resultSub.textContent = meta.sub;
@@ -610,9 +666,10 @@ function renderResultCard(meta, res, saved) {
   resultGrid.appendChild(metricEl("오타", String(res.errorCount), "최초 오타 1회 기준", "flat"));
   resultGrid.appendChild(metricEl("최고 콤보", String(res.maxCombo), "연속 정타", "flat"));
 
-  // 버튼 구성
+  // 버튼 구성 + 다음 덱 안내
   nextBtn.hidden = meta.mode === "mental";
-  nextBtn.textContent = meta.mode === "short" ? "다음 단문 덱" : meta.mode === "word" ? "다음 낱말 덱" : meta.mode === "long" ? "다음 작품" : "한 판 더";
+  if (resultNextHint) resultNextHint.hidden = false;
+  setResultNextGuidance(meta.mode);
   retryBtn.textContent = "다시 도전";
 
   resultCard.hidden = false;
@@ -793,6 +850,22 @@ function handleMentalEnd(result) {
     sub: "점수 " + (result.score || 0).toLocaleString("ko-KR") + "점 · 격파 " + (result.destroyed || 0) + "개 · Lv." + (result.level || 1) + " · deckId: stress-defense"
   };
   recordAndShow(meta, result);
+}
+
+/* ---------------- 가상 키보드 표시 상태 → 레이아웃 ----------------
+   가상 키보드가 숨겨지면(모바일 기본) 멘탈 방어전 캔버스가 세로로 더 길어지도록
+   html[data-kb-visible] 를 갱신하고, 높이 전환 중·직후의 캔버스 크기에 맞춰 resize() 를 보장한다. */
+function applyKbVisibility(visible) {
+  html.setAttribute("data-kb-visible", visible ? "true" : "false");
+  if (app.mental) app.mental.resize();
+  globalThis.requestAnimationFrame(function () {
+    if (app.mental) app.mental.resize();
+  });
+  // CSS height transition(0.22s) 종료 보정 + transitionend 가 오지 않는 환경 폴백
+  globalThis.clearTimeout(kbResizeTimer);
+  kbResizeTimer = globalThis.setTimeout(function () {
+    if (app.mental) app.mental.resize();
+  }, 260);
 }
 
 function initMental() {
@@ -1046,6 +1119,7 @@ function copyShareText() {
 
 function goNext() {
   if (!app.data) return;
+  hideResult();
   if (app.mode === "short") {
     const decks = shortDecks();
     const i = decks.findIndex(function (d) { return d.deckId === app.variant.short; });
@@ -1329,6 +1403,13 @@ function wireStaticHandlers() {
     });
   }
 
+  // 캔버스 높이 전환(가상 키보드 숨김/표시)이 끝나면 캔버스 크기를 다시 맞춘다
+  if (mdCanvasWrap) {
+    mdCanvasWrap.addEventListener("transitionend", function (e) {
+      if (e && e.propertyName === "height" && app.mental) app.mental.resize();
+    });
+  }
+
   // 멘탈 방어전: 캔버스(하단 리드아웃 포함)를 누르면 숨김 input 으로 포커스 (모바일 OS 키보드 열기)
   mdCanvasWrap.addEventListener("pointerdown", function () {
     if (app.mental && app.mental.isRunning()) {
@@ -1486,12 +1567,14 @@ async function init() {
     },
     onToggle: function (visible) {
       app.settings = Storage.saveSettings({ keyboardVisible: visible });
+      applyKbVisibility(visible);
     }
   });
   const coarse = isCoarsePointer();
   const initialVisible = app.settings.keyboardVisible === null ? !coarse : app.settings.keyboardVisible;
   kb.setVisible(initialVisible);
   kbToggle.setAttribute("aria-pressed", String(initialVisible));
+  applyKbVisibility(initialVisible);
 
   try {
     app.data = await loadData();
