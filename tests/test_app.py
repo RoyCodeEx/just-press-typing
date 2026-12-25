@@ -2452,7 +2452,7 @@ check("003-5 intro: only Lv.1 unlocked+pressed; Lv.2~∞ show 🔒 and aria-disa
       and all(b["unlocked"] == "false" and b["disabled"] == "true" and "🔒" in b["text"] and b["pressed"] == "false" for b in stb[1:]),
       json.dumps(stb[1:3], ensure_ascii=False))
 check("003-5/003-6 intro: compact lead text + 5단계 + 무한 모드 and role rules (칼퇴) live in ? 규칙 panel",
-      "단계를 골라 바로 시작하세요" in ev("document.getElementById('mdOverlay').textContent")
+      "단계를 골라 시작" in ev("document.getElementById('mdOverlay').textContent")
       and "칼퇴" not in ev("document.getElementById('mdOverlay').textContent")
       and "5단계 + 무한 모드" in ev("__mdRulesText()") and "칼퇴" in ev("__mdRulesText()"))
 # locked stage click does nothing but toast
@@ -3155,7 +3155,7 @@ click_mode("mental")
 ev("__flushTimers()")
 intro6 = ev("document.getElementById('mdOverlay').textContent")
 check("003-6 intro: compact — title + one-line lead + stage chips + hint + start only (detailed rules removed)",
-      "멘탈 방어전" in intro6 and "단계를 골라 바로 시작하세요" in intro6 and "기본 속도로 몸풀기" in intro6
+      "멘탈 방어전" in intro6 and "단계를 골라 시작" in intro6 and "기본 속도로 몸풀기" in intro6
       and all(x not in intro6 for x in ["FEVER", "DANGER", "보스 단어", "가림 기믹", "5단계 + 무한 모드", "특수 아이템"]), intro6)
 order6 = json.loads(ev("""JSON.stringify((function(){ var card = __mdOverlayFind(function(el){ return (el.className||'').indexOf('md-overlay-card') !== -1; }); return card ? card._children.map(function(c){ return c.id || c.className; }) : []; })())"""))
 check("003-6 intro: DOM order is title → lead → stage chips → hint → start (matches visual order)",

@@ -1019,7 +1019,7 @@ function switchMode(mode) {
 /* ---------------- 멘탈 방어전 ---------------- */
 
 const DEFAULT_MENTAL_INTRO_LEAD =
-  "스트레스 단어를 따라 치고 Enter/Space로 펑! — 단계를 골라 바로 시작하세요.";
+  "스트레스 단어를 따라 치고 Enter/Space로 펑! — 단계를 골라 시작!";
 const DEFAULT_MENTAL_INTRO_DESC =
   "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 앰버·골드 조준선이 번쩍! " +
   "그때 Enter 또는 Space 를 누르면 펑! 하고 터져요. " +
