@@ -1,6 +1,10 @@
 // sound.js — Web Audio API 자체 합성 타건음 · 멘탈 방어전 효과음 (외부 음원 0)
 //  - off(무음) / thock(도각도각) / clicky(찰칵찰칵) / typewriter(타자기 + Enter '딩')
+//  - bogeul(보글보글) / ppyong(뿅뿅) / tongtong(통통) / ttalkkak(딸깍) — 003-3 추가
 //  - stress burst: 버블 팝 + 파편 부서지는 소리, miss: 낮은 쿵, clear: 짧은 아르페지오
+
+// 저장값(settings.sound) · 버튼(data-sound)과 같은 목록. storage.js 의 VALID_SOUNDS 와 동기 유지.
+export const SOUND_MODES = ["off", "thock", "clicky", "typewriter", "bogeul", "ppyong", "tongtong", "ttalkkak"];
 
 let audioCtx = null;
 let currentMode = "thock";
@@ -18,8 +22,13 @@ function ensureCtx() {
 }
 
 export function setSoundMode(mode) {
-  if (["off", "thock", "clicky", "typewriter"].indexOf(mode) !== -1) currentMode = mode;
+  if (SOUND_MODES.indexOf(mode) !== -1) currentMode = mode;
   return currentMode;
+}
+
+/** 키마다 ±3% 미세 피치 랜덤 — 반복 타건의 귀 피로 완화 */
+function pitchJitter() {
+  return 0.97 + Math.random() * 0.06;
 }
 
 export function getSoundMode() {
@@ -88,6 +97,29 @@ export function playKey(code) {
     if (isEnter) {
       tone(ctx, now, "sine", 2093, 2093, 0.65, 0.14, 0.02);
     }
+  } else if (currentMode === "bogeul") {
+    // 보글보글 — 물방울이 올라오는 듯 피치가 오르는 버블음 2연타 (320→720Hz, 420→900Hz)
+    const p = pitchJitter();
+    tone(ctx, now, "sine", 320 * p, 720 * p, 0.085, 0.2, 0);
+    tone(ctx, now, "sine", 420 * p, 900 * p, 0.09, 0.17, 0.065);
+    noiseBurst(ctx, now, 0.02, 1800 * p, 1.2, 0.05);
+  } else if (currentMode === "ppyong") {
+    // 뿅뿅 — 귀여운 팝 상행 chirp 2연타 (700→1500Hz, 900→1800Hz, 삼각파)
+    const p = pitchJitter();
+    tone(ctx, now, "triangle", 700 * p, 1500 * p, 0.06, 0.2, 0);
+    tone(ctx, now, "triangle", 900 * p, 1800 * p, 0.065, 0.18, 0.06);
+  } else if (currentMode === "tongtong") {
+    // 통통 — 속 빈 나무 두드리는 소리 (저역 240Hz 감쇠)
+    const p = pitchJitter();
+    tone(ctx, now, "sine", 240 * p, 96 * p, 0.11, 0.3, 0);
+    tone(ctx, now, "triangle", 240 * p, 120 * p, 0.07, 0.12, 0);
+    noiseBurst(ctx, now, 0.045, 260 * p, 0.8, 0.08, "lowpass");
+  } else if (currentMode === "ttalkkak") {
+    // 딸깍 — 짧은 노이즈 버스트 + 고역 틱 (스위치 클릭)
+    const p = pitchJitter();
+    noiseBurst(ctx, now, 0.014, 4200 * p, 3.0, 0.26);
+    noiseBurst(ctx, now, 0.03, 1800 * p, 1.2, 0.1);
+    tone(ctx, now, "square", 2600 * p, 1400 * p, 0.02, 0.08, 0);
   }
 }
 

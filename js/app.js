@@ -41,6 +41,7 @@ const resultTitle = $("resultTitle");
 const resultSub = $("resultSub");
 const resultGrid = $("resultGrid");
 const copyBtn = $("copyBtn");
+const shareBtn = $("shareBtn");
 const nextBtn = $("nextBtn");
 const retryBtn = $("retryBtn");
 const resultAd = $("resultAd");
@@ -65,7 +66,8 @@ const app = {
   settings: Storage.loadSettings(),
   custom: Storage.loadCustomDecks(),
   mode: "word",
-  variant: { word: "home", short: "dad-daily", long: "anthem-kr" },
+  // 단문 기본 덱은 카테고리 분할 덱(dad-daily-<slug>) 첫 번째. 기존 dad-daily 전체 덱은 기록 호환용으로 목록 맨 뒤에 남는다.
+  variant: { word: "home", short: "dad-daily-parenting", long: "anthem-kr" },
   shortIndex: 0,
   inputLang: "ko",
   wordQueue: null,
@@ -143,16 +145,30 @@ function makeChip(text, cls, title) {
 
 /* ---------------- 덱 소스 ---------------- */
 
+/* ---------------- 단문 덱 분할 규칙 (003-3) ----------------
+   - 새 deckId: dad-daily-<slug> (예: 육아 → dad-daily-parenting, 회사 → dad-daily-work)
+     categories 정의는 data/sentences.json 의 categories [{ slug, category, title }] 에 있다.
+   - 카테고리별 덱은 문장이 2~4개라 한 판이 가볍고, 판이 시작될 때마다 순서를 섞는다(loadShortDeck).
+   - 기존 전체 15문장 덱은 deckId "dad-daily" 그대로 목록 맨 뒤에 남겨
+     과거에 저장된 dad-daily 기록이 계속 조회·표시되게 한다. */
 function shortDecks() {
   if (!app.data) return [];
   const base = app.data.sentences;
-  const list = [{
-    deckId: base.deckId,
-    title: base.title,
-    items: base.items.map(function (it) {
+  const list = [];
+  const cats = Array.isArray(base.categories) ? base.categories : [];
+  cats.forEach(function (c) {
+    const items = (base.items || []).filter(function (it) { return it.category === c.category; }).map(function (it) {
       return { id: it.id, category: it.category, text: it.text };
-    })
-  }];
+    });
+    if (!items.length) return;
+    list.push({
+      deckId: base.deckId + "-" + c.slug,
+      title: c.title || (c.category + " 단문"),
+      category: c.category,
+      isSplit: true,
+      items: items
+    });
+  });
   if (app.custom.sentences.length) {
     list.push({
       deckId: Storage.CUSTOM_DECK_IDS.sentences,
@@ -163,6 +179,15 @@ function shortDecks() {
       })
     });
   }
+  // 기존 전체 덱(dad-daily) — 과거 기록 호환용. 일상적인 다음 덱 순환(분할 덱 → 커스텀)에 끼지 않도록 맨 뒤에 둔다.
+  list.push({
+    deckId: base.deckId,
+    title: base.title + (cats.length ? " · 전체 " + base.items.length + "문장" : ""),
+    isLegacy: true,
+    items: base.items.map(function (it) {
+      return { id: it.id, category: it.category, text: it.text };
+    })
+  });
   return list;
 }
 
@@ -488,11 +513,13 @@ function loadShortDeck() {
   if (!decks.length) return;
   let deck = decks.find(function (d) { return d.deckId === app.variant.short; }) || decks[0];
   app.variant.short = deck.deckId;
-  const items = deck.items;
+  // 판마다 순서를 섞어 고정 순서 암기를 막는다(카테고리 분할 덱·전체 덱·커스텀 덱 모두).
+  const items = shuffle(deck.items);
   if (!items.length) return;
   app.shortIndex = 0;
   app.current = { deck: deck, items: items, item: items[0], index: 0, total: items.length };
-  // 단문 연습은 덱의 모든 문장을 한 판으로 이어서 진행한다 — 마지막 문장까지 끝내야 결과 카드가 뜬다.
+  // 단문 연습은 선택한 덱의 모든 문장을 한 판으로 진행한다 — 마지막 문장까지 끝내야 결과 카드가 뜬다.
+  // (카테고리 분할 덱은 2~4문장이라 곰바로 결과 카드에 도달한다.)
   createTypingEngine(items.map(function (it) { return it.text; }), {
     mode: "short",
     deckId: deck.deckId,
@@ -671,6 +698,12 @@ function renderResultCard(meta, res, saved) {
   if (resultNextHint) resultNextHint.hidden = false;
   setResultNextGuidance(meta.mode);
   retryBtn.textContent = "다시 도전";
+
+  // Web Share API 를 지원하는 브라우저(모바일 Safari/Chrome 등)에서만 공유 버튼을 보여 준다.
+  if (shareBtn) {
+    const nav = globalThis.navigator;
+    shareBtn.hidden = !(nav && typeof nav.share === "function");
+  }
 
   resultCard.hidden = false;
   resultAd.hidden = false;
@@ -1072,6 +1105,8 @@ function handleVirtualKey(code) {
 
 /* ---------------- 종료 요약: 버튼 ---------------- */
 
+const SHARE_URL = "https://roycodeex.github.io/just-press-typing/";
+
 function buildShareText() {
   const last = app.lastResult;
   if (!last) return "";
@@ -1083,8 +1118,35 @@ function buildShareText() {
   lines.push(stat);
   if (typeof r.score === "number") lines.push("점수 " + r.score.toLocaleString("ko-KR") + "점" + (r.cleared ? " · 클리어!" : ""));
   if (last.saved && last.saved.isBest && last.saved.prevCpm != null) lines.push("🏆 신기록!");
+  lines.push(SHARE_URL);
   lines.push("#일단눌러보는타자 #타자연습");
   return lines.join("\n");
+}
+
+/** Web Share API(navigator.share) 지원 시 OS 공유 시트를 열고, 미지원·실패 시 기록 복사로 대체한다. */
+function shareResult() {
+  const text = buildShareText();
+  if (!text) return;
+  const nav = globalThis.navigator;
+  if (nav && typeof nav.share === "function") {
+    try {
+      const result = nav.share({ title: "일단 눌러보는 타자", text: text });
+      if (result && typeof result.then === "function") {
+        result.then(function () {
+          toast("공유했어요!");
+          Sound.playUiTick();
+        }, function (err) {
+          if (err && err.name === "AbortError") return; // 사용자가 공유 창을 닫은 경우
+          copyShareText();
+        });
+      } else {
+        toast("공유 창을 열었어요!");
+        Sound.playUiTick();
+      }
+      return;
+    } catch (e) { /* 아래 복사로 대체 */ }
+  }
+  copyShareText();
 }
 
 function copyShareText() {
@@ -1391,6 +1453,7 @@ function wireStaticHandlers() {
   });
 
   copyBtn.addEventListener("click", copyShareText);
+  if (shareBtn) shareBtn.addEventListener("click", shareResult);
   nextBtn.addEventListener("click", goNext);
   retryBtn.addEventListener("click", retry);
 

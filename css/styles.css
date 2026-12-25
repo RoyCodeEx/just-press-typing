@@ -366,9 +366,26 @@ button, select, textarea, input { font-family: inherit; }
   transition: width 0.22s ease, background 0.2s ease;
 }
 
-/* ---------- Ad slots (fixed height reserved · no fixed bottom anchor) ---------- */
+/* ---------- Ad slots (fixed height reserved · no fixed bottom anchor) ----------
+   슬롯 높이는 CSS 변수로 분리한다.
+   - 기본값 = 실제 광고용 원래 높이 (모바일 54 / PC 90 / 결과 76px)
+   - html[data-ad-mode="banner"] = 캐릭터 배너 표시 중 (모바일 108 / PC 180px)
+   실제 광고를 연동할 때는 <html data-ad-mode="live"> 로 바꾸고(또는 속성 제거)
+   슬롯의 .has-banner 를 떼면 원래 높이로 돌아온다. */
+:root {
+  --ad-top-h: 54px;
+  --ad-top-h-pc: 90px;
+  --ad-result-h: 76px;
+  --ad-result-h-pc: 76px;
+}
+html[data-ad-mode="banner"] {
+  --ad-top-h: 108px;
+  --ad-top-h-pc: 180px;
+  --ad-result-h: 108px;
+  --ad-result-h-pc: 180px;
+}
 .ad-slot {
-  min-height: 54px;
+  min-height: var(--ad-top-h);
   border-radius: 12px;
   border: 1px dashed var(--ad-border);
   background: var(--ad-bg);
@@ -383,13 +400,42 @@ button, select, textarea, input { font-family: inherit; }
   padding: 8px 12px;
 }
 
-@media (min-width: 768px) {
-  .ad-slot.top-ad { min-height: 90px; }
-}
-
 .ad-slot.result-ad {
   margin-top: 24px; /* [다시 도전] 등 버튼과 최소 24px 분리 (오클릭 방지) */
-  min-height: 76px;
+  min-height: var(--ad-result-h);
+}
+
+@media (min-width: 768px) {
+  .ad-slot.top-ad { min-height: var(--ad-top-h-pc); }
+  .ad-slot.result-ad { min-height: var(--ad-result-h-pc); }
+}
+
+/* 캐릭터 배너: 슬롯 안을 가득 채우고(object-fit: cover). 테마에 맞는 한 장만 보인다.
+   라이트(html[data-theme="light"] 또는 시스템 라이트) = 시안 2, 다크 = 시안 3.
+   테마 전환은 data-theme 속성 변경만으로 CSS 가 즉시 교체한다. */
+.ad-slot.has-banner {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border-style: solid;
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+.ad-slot.has-banner .ad-banner {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.ad-slot.has-banner .ad-banner-dark { display: block; }
+html[data-theme="light"] .ad-slot.has-banner .ad-banner-dark { display: none; }
+html[data-theme="light"] .ad-slot.has-banner .ad-banner-light { display: block; }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .ad-slot.has-banner .ad-banner-dark { display: none; }
+  html:not([data-theme]) .ad-slot.has-banner .ad-banner-light { display: block; }
 }
 
 /* ---------- Mode tabs ---------- */

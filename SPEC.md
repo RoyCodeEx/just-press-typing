@@ -1,6 +1,6 @@
 # 일단 눌러보는 타자 — v1 SPEC
 
-- 정리일: 2026-12-24
+- 정리일: 2026-12-25 (003-3 반영: 배너·타건음 4종·단문 덱 분할·공유/OG·테스트 포함)
 - 상태: v1 구현 완료 (정적 웹 · 빌드 없음)
 - 문서 목적: 구현된 v1 의 동작 규칙과 데이터·저장 스키마·디자인 토큰을 한 곳에 고정한다.
 
@@ -25,7 +25,7 @@
 | 모드 | 내부 mode | deckId | 내용 |
 | --- | --- | --- | --- |
 | 🔤 낱말 연습 (기본 탭) | `word` | `home` · `work` · `market` · `school` (+ `custom-word`) | 주제별 낱말 묶음 |
-| 💬 단문 연습 | `short` | `dad-daily` (+ 커스텀 시 `custom-short`) | 40대 일상·자조 유머 한 줄 15문장 |
+| 💬 단문 연습 | `short` | `dad-daily-<slug>` (카테고리 분할) · `dad-daily` (기존 전체 15문장, 호환용) (+ 커스텀 시 `custom-short`) | 40대 일상·자조 유머 한 줄 15문장을 카테고리별 2~5문장 덱으로 분할, 판마다 셔플 |
 | 📜 장문 연습 | `long` | `anthem-kr` · `seosi` · `azalea` · `green-grapes` · `dad-essay-01` | 저작권 안전 고전/공유저작물 + 자체 수필 |
 | 🛡️ 멘탈 방어전 | `mental` | `stress-defense` (+ 커스텀 멘탈 단어 포함 풀) | 떨어지는 스트레스 단어 격파 게임 |
 
@@ -34,8 +34,11 @@
 - 모드 탭은 `<button role>` 없이 `aria-pressed` 로 현재 모드를 표시한다.
 
 ### 3-1. 단문 연습
-- 덱의 문장 **전체(15문장 등)를 한 판**으로 이어서 연습한다. 진행 칩·힌트에 `문장 3 / 15` 처럼 현재 위치를 보여 준다. `다음 문장` 건너뛰기 / `다시 도전` / 드롭다운으로 덱 변경(`40대 일상 단문` / `내 커스텀 단문`).
-- 문장을 끝까지 입력해 완료(ready) 상태가 되면, `Space` 또는 `Enter` 로 다음 문장으로 넘어간다. **오타가 남았거나 일부만 입력한 상태에서도** 1글자 이상 쳤다면 `Enter`(언제든) · `Space`(문장 끝까지 친 뒤 또는 완료 상태)로 다음 문장으로 넘어갈 수 있고, 틀린 글자와 건너뛴 남은 글자는 오타 수에 반영되어 정확도가 내려간다. **마지막 문장에서 `Space`/`Enter` 를 누르면** 맑은 완료 알림음('띵')과 함께 결과 카드가 나타난다(문장 1개마다 결과 카드가 먼저 뜨지 않는다). 결과 카드에서는 `Enter` 또는 다음 덱 버튼으로 다음 단문 덱을 이어서 시작한다 — 단문 덱이 1개뿐이면 버튼이 `단문 덱 다시 하기`, 안내가 `Enter로 같은 단문 덱(40대 일상 단문)을 처음부터 다시 시작해요 · 지금은 단문 덱이 이 1개뿐이에요.` 로 표시된다.
+- **카테고리별 분할 덱 (003-3)**: `data/sentences.json` 의 `categories [{ slug, category, title }]` 를 기준으로 15문장을 6개 덱으로 나눈다(육아 2 · 회사 3 · 가계 2 · 집안일 2 · 건강 2 · 일상 4). 새 **`deckId` 규칙은 `dad-daily-<slug>`** — `dad-daily-parenting` · `dad-daily-work` · `dad-daily-money` · `dad-daily-chores` · `dad-daily-health` · `dad-daily-daily`. 기본 단문 덱은 목록 첫 번째(`dad-daily-parenting`).
+- **판마다 셔플**: `loadShortDeck()` 이 덱의 문장 순서를 Fisher–Yates 로 섞어 고정 순서 암기를 막는다(분할 덱·전체 덱·커스텀 덱 모두). 분할 덱은 최대 4문장이라 한 판이 가볍고 바로 결과 카드에 도달한다.
+- **기존 기록 호환**: 과거에 저장된 `deckId: "dad-daily"` 기록과 충돌하지 않도록 전체 15문장 덱은 `deckId: "dad-daily"` 그대로, 제목 `40대 일상 단문 · 전체 15문장` 으로 덱 목록 **맨 뒤**에 유지한다. 과거 기록은 그대로 `getRecordsFor("short", "dad-daily")` / `getSummary("short", "dad-daily")` 로 조회·표시되며, 새 분할 덱 기록은 각자의 `dad-daily-<slug>` 로 저장된다.
+- 덱의 문장 전체를 한 판으로 이어서 연습한다. 진행 칩·힌트에 `문장 3 / 3` 처럼 현재 위치를 보여 준다. `다음 문장` 건너뛰기 / `다시 도전` / 드롭다운으로 덱 변경(카테고리 단문 6종 + 전체 15문장 + `내 커스텀 단문`).
+- 문장을 끝까지 입력해 완료(ready) 상태가 되면, `Space` 또는 `Enter` 로 다음 문장으로 넘어간다. **오타가 남았거나 일부만 입력한 상태에서도** 1글자 이상 쳤다면 `Enter`(언제든) · `Space`(문장 끝까지 친 뒤 또는 완료 상태)로 다음 문장으로 넘어갈 수 있고, 틀린 글자와 건너뛴 남은 글자는 오타 수에 반영되어 정확도가 내려간다. **마지막 문장에서 `Space`/`Enter` 를 누르면** 맑은 완료 알림음('띵')과 함께 결과 카드가 나타난다(문장 1개마다 결과 카드가 먼저 뜨지 않는다). 결과 카드에서는 `Enter` 또는 다음 덱 버튼으로 다음 단문 덱을 이어서 시작한다 — 단문 덱이 1개뿐일 때(커스텀·분할 덱이 없고 전체 덱만 있는 상태) 버튼이 `단문 덱 다시 하기`, 안내가 `Enter로 같은 단문 덱(40대 일상 단문)을 처음부터 다시 시작해요 · 지금은 단문 덱이 이 1개뿐이에요.` 로 표시된다.
 - **인라인 표시**: 별도 입력창 상자(`.type-input-bar`) 없이 `#typingTarget` 박스 안에서 정타(밝음)·오타(빨강 + 물결 밑줄 + 옅은 배경)·조합 중(파랑)·대기(흐림)와 캐럿가 그려지고, 완료 시 타깃 박스가 초록빛으로 맥박친다. 완료 안내는 아래 힌트 줄이 담당하며 타깃 문자열 안에 배지를 넣지 않는다(중앙 정렬 밀림 방지).
 
 ### 3-2. 낱말 연습
@@ -139,6 +142,13 @@
 | `thock` 도각도각 | 낮고 둥근 triangle 스위치 thock(195→62Hz, 65ms) + 짧은 밴드패스 노이즈 |
 | `clicky` 찰칵찰칵 | 3.6kHz 밴드패스 클릭 + 12ms 뒤 square 바텀아웃 |
 | `typewriter` 타자기 | 금속 해머 노이즈(1.85kHz) + saw 하강 + **Enter 시 2093Hz '딩' 벨** |
+| `bogeul` 보글보글 | 피치가 오르는 버블음 2연타 (sine 320→720Hz, 420→900Hz) + 짧은 노이즈 |
+| `ppyong` 뿅뿅 | 귀여운 팝 상행 chirp 2연타 (triangle 700→1500Hz, 900→1800Hz) |
+| `tongtong` 통통 | 속 빈 나무 두드리는 소리 — 저역 240Hz 감쇠 (sine + triangle + lowpass 노이즈) |
+| `ttalkkak` 딸깍 | 스위치 클릭 — 짧은 노이즈 버스트 2겹(4.2kHz · 1.8kHz) + 고역 square 틱 |
+
+- **저장값 확장**: `settings.sound` 허용값은 `SOUND_MODES`(`js/sound.js`) · `VALID_SOUNDS`(`js/storage.js`) — `off | thock | clicky | typewriter | bogeul | ppyong | tongtong | ttalkkak` 8종. 설정 바의 `.sound-btn[data-sound]` 버튼 8개가 같은 목록을 반영한다.
+- **미세 피치 랜덤(±3%)**: 새 4종은 키마다 `pitchJitter() = 0.97 + Math.random()×0.06` 를 기본 주파수에 곱해 반복 타건 피로를 줄인다.
 
 - 추가 효과음: `playBurst(tier, fever)` 격파(팝+파편+스파클, fever 시 고음 스파클 추가), `playMiss()` 놓침, `playClear()` 클리어 아르페지오, `playUiTick()` 복사 완료.
 - 멘탈 방어전 확장 효과음: `playSpecial(type)` — `slow`(↓아이스 차임) · `nuke`(큰 폭발) · `heal`(에메랄드 아르페지오), `playBossHit()`(균열음+묵직한 타격), `playBossDown()`(승리 화음+대형 폭발), `playFever()`(치솟은 아르페지오). 모두 무음 설정을 따름.
@@ -171,12 +181,17 @@
 
 ## 8. 광고 슬롯 & 세이프존
 
-- **상단 슬롯** (`aside.top-ad`, `role="complementary" aria-label="광고 예약 영역"`, `aria-hidden` 미사용)
-  - 모바일 `min-height: 54px`(320×50), PC(≥768px) `min-height: 90px`(728×90) 로 **사전 예약**해 CLS 를 막는다.
+- **캐릭터 배너 (003-3)** — 광고 슬롯에 테마 맞춤 배너를 표시한다.
+  - 라이트 테마: `assets/banner-light-1792x448.webp` (시안 2 · 크림 톤 키캡, 주인공+방글이)
+  - 다크 테마: `assets/banner-dark-mental-1792x448.webp` (시안 3 · 멘탈 방어전, 주인공+방글이)
+  - 상단 슬롯(`.top-ad`)과 결과 하단 슬롯(`#resultAd.result-ad`) 양쪽에 `.ad-banner.ad-banner-light` / `.ad-banner.ad-banner-dark` 두 `<img>` 를 두고, CSS 로 테마에 맞는 한 장만 `display: block` 한다 — `html[data-theme="light"]` 규칙과 `@media (prefers-color-scheme: light) html:not([data-theme])` 규칙을 둘 다 둬서 테마 버튼 전환과 시스템 테마 추종 모두 즉시 교체된다. `object-fit: cover; object-position: center` + `alt` 텍스트 포함, 이미지는 레포 로컬 자산(외부 CDN 0).
+  - **슬롯 높이 CSS 변수**: `:root` 기본값은 실제 광고용 원래 높이(`--ad-top-h: 54px`, `--ad-top-h-pc: 90px`, `--ad-result-h: 76px`, `--ad-result-h-pc: 76px`). `html[data-ad-mode="banner"]`(index.html 기본값)일 때 `--ad-top-h: 108px`, `--ad-top-h-pc: 180px`, `--ad-result-h: 108px`, `--ad-result-h-pc: 180px` 로 커진다. 실제 광고를 연동할 때는 `<html data-ad-mode="live">`(또는 속성 제거) + 슬롯의 `.has-banner` 제거만 하면 원래 높이로 돌아간다.
+- **상단 슬롯** (`aside.top-ad`, `role="complementary" aria-label="캐릭터 배너"`, `aria-hidden` 미사용)
+  - 모바일 `min-height: var(--ad-top-h)`(배너 108px), PC(≥768px) `min-height: var(--ad-top-h-pc)`(배너 180px). 사전 예약 높이로 CLS 를 막는다.
   - 입력 영역과 `16px` 이상 간격(`.wrap` gap 16px).
-- **결과 요약 하단 슬롯** (`aside#resultAd.result-ad`) — 종료 카드 바깥 하단, `[다시 도전]` 등 버튼과 **`margin-top: 24px`** (오클릭 방지), 예약 높이 76px.
+- **결과 요약 하단 슬롯** (`aside#resultAd.result-ad`) — 종료 카드 바깥 하단, `[다시 도전]` 등 버튼과 **`margin-top: 24px`** (오클릭 방지). 상단과 같은 테마 규칙·높이 변수(`--ad-result-h` / `--ad-result-h-pc`)를 쓴다(배너 108 / 180px, 광고 전환 시 76px).
 - **하단 `position: fixed` 앵커 광고 금지** (모바일 OS 키보드 충돌 방지). 토스트만 fixed 사용.
-- 실제 광고 삽입 시: 예약 박스 안의 임시 문구 제거, `role="complementary" aria-label="광고"` 유지, `aria-hidden` 은 사용하지 않는다.
+- 실제 광고 삽입 시: `data-ad-mode="live"`, `.has-banner` 해제, 배너 `<img>` 제거 후 예약 박스 안의 임시 문구를 광고로 교체, `role="complementary" aria-label="광고"` 유지, `aria-hidden` 은 사용하지 않는다.
 
 ## 9. 입력 판정 규칙 (`js/engine.js`)
 
@@ -214,7 +229,7 @@
 
 ### 9-6. 결과 요약 카드
 - 제목(모드 · 덱), 부제(`deckId` · 문장/낱말/줄 정보), **타수 · 정확도 · 오타 · 최고 콤보** 4지표 + 직전 기록/최고 기록 대비 델타(신기록 표시).
-- 버튼: **`[기록 복사]`** — `[일단 눌러보는 타자] 제목 / deckId · 타수 CPM · 정확도 · 오타 · 최고 콤보 / #일단눌러보는타자 #타자연습` 텍스트를 클립보드에 복사(실패 시 `execCommand` 폴백, 토스트 안내), **`[다음 낱말 덱: ○○ ▶]` / `[다음 단문 덱: ○○ ▶]` / `[다음 작품: ○○ ▶]`** (다음 덱 이름을 붙여 표시, 다음 덱으로 이동), **`[다시 도전]`** (같은 덱을 다시 시작). 다음 덱이 같은 덱뿐이면 `[단문 덱 다시 하기]` 등으로 바뀐다.
+- 버튼: **`[기록 복사]`** — `[일단 눌러보는 타자] 제목 / deckId · 타수 CPM · 정확도 · 오타 · 최고 콤보 / https://roycodeex.github.io/just-press-typing/ / #일단눌러보는타자 #타자연습` 텍스트를 클립보드에 복사(실패 시 `execCommand` 폴백, 토스트 안내), **`[📤 공유]`**(Web Share API `navigator.share` 지원 시에만 표시 — `{ title, text }` 로 OS 공유 시트를 열고, 사용자가 닫은 `AbortError` 는 조용히 무시, 그 밖의 실패는 기록 복사로 대체), **`[다음 낱말 덱: ○○ ▶]` / `[다음 단문 덱: ○○ ▶]` / `[다음 작품: ○○ ▶]`** (다음 덱 이름을 붙여 표시, 다음 덱으로 이동), **`[다시 도전]`** (같은 덱을 다시 시작). 다음 덱이 같은 덱뿐이면 `[단문 덱 다시 하기]` 등으로 바뀐다.
 - 버튼 아래 `#resultNextHint`(`.result-next-hint`)에 `Enter로 다음 낱말 덱 🎒 아이 학교 (낱말 11개) 이어서` 같은 다음 덱 안내를 보여 준다. 멘탈 방어전은 `Enter 또는 [다시 도전]으로 한 판 더 도전해요.`
 - 조수 캐릭터 **방글이** 슬롯(🐱 아이콘 + 이름 배지)을 카드 우상단에 둔다.
 - 멘탈 방어전 결과 카드에는 점수·격파 수·레벨이 부제로 들어가고 `다음` 버튼은 숨긴다.
@@ -250,7 +265,7 @@
 - **최근 500건 롤링 보관** (`slice(-500)`), `addRecord` 는 직전 기록·이전 최고를 함께 반환.
 
 ### 10-2. `jpt.settings`
-`{ schemaVersion: 1, theme: null|"dark"|"light", sound: "off"|"thock"|"clicky"|"typewriter", hud: "simple"|"gauge", keyboardVisible: null|boolean, keyboardTheme: "amber"|"emerald"|"sky"|"rose"|"cream" }`
+`{ schemaVersion: 1, theme: null|"dark"|"light", sound: "off"|"thock"|"clicky"|"typewriter"|"bogeul"|"ppyong"|"tongtong"|"ttalkkak", hud: "simple"|"gauge", keyboardVisible: null|boolean, keyboardTheme: "amber"|"emerald"|"sky"|"rose"|"cream" }`
 - `theme: null` 은 시스템 설정 따름, `keyboardVisible: null` 은 기기 기본(모바일 숨김 / PC 표시), `keyboardTheme` 기본값은 `amber`.
 
 ### 10-3. `jpt.customDecks`
@@ -299,12 +314,21 @@ just-press-typing/
 ├── README.md
 ├── SPEC.md
 ├── index.html
+├── .github/workflows/test.yml   # push/PR 시 테스트 자동 실행
+├── assets/
+│   ├── banner-light-1792x448.webp        # 라이트 테마 캐릭터 배너 (시안 2)
+│   ├── banner-dark-mental-1792x448.webp  # 다크 테마 캐릭터 배너 (시안 3)
+│   ├── favicon.svg                        # 파비콘
+│   └── og-image-1200x630.png              # OG/Twitter 공유 이미지
 ├── css/styles.css
 ├── data/
-│   ├── sentences.json
+│   ├── sentences.json      # 카테고리 분할 메타(categories · splitRule) + 15문장
 │   ├── words.json
 │   ├── stressWords.json
 │   └── longTexts.json
+├── tests/
+│   ├── test_logic.py       # 로직 테스트 (quickjs)
+│   └── test_app.py         # 앱/DOM 스텁 테스트 (quickjs + lxml)
 └── js/
     ├── sound.js
     ├── engine.js
@@ -315,6 +339,19 @@ just-press-typing/
     ├── mentalDefense.js
     └── app.js
 ```
+
+## 14-1. 공유 준비 (003-3)
+
+- **파비콘**: `<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">` (로컬 SVG — 키캡 "타").
+- **OG/Twitter 메타**: `og:type` · `og:site_name` · `og:title` · `og:description` · `og:url`(`https://roycodeex.github.io/just-press-typing/`) · `og:image`(`https://roycodeex.github.io/just-press-typing/assets/og-image-1200x630.png`, 1200×630) · `og:image:width/height/alt` · `og:locale` · `twitter:card=summary_large_image` · `twitter:title/description/image`.
+- **공유 버튼**: 결과 카드 `#shareBtn` — `navigator.share` 지원 시에만 표시, 공유 문구는 기록 복사와 같은 `buildShareText()`(공유 URL · 해시태그 포함).
+
+## 14-2. 테스트 · CI (003-3)
+
+- `tests/test_logic.py`(로직) + `tests/test_app.py`(HTML/DOM 스텁 앱)가 레포에 포함되어 로컬에서 `python3 tests/test_logic.py && python3 tests/test_app.py` 로 재현한다. 경로는 `Path(__file__).resolve().parent.parent` 로 레포 루트를 찾는다.
+- 의존성: Python 3 + `quickjs` + `lxml`.
+- `.github/workflows/test.yml`: `push` / `pull_request` 마다 위 두 테스트를 실행한다.
+- **실기기 IME 검증은 자동 테스트 범위 밖** — iOS Safari · 삼성 키보드 실기기 체크리스트(중복 입력·IME 꼬리·멘탈 방어전 입력/제출)는 003-3 결과 문서에 별도 기록한다.
 
 ## 15. 멀티플랫폼 로드맵 · v2 백로그
 

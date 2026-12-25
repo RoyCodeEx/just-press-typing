@@ -14,10 +14,13 @@ export const MAX_RECORDS = 500;
 
 export const KEYBOARD_THEMES = ["amber", "emerald", "sky", "rose", "cream"];
 
+// 003-3: 타건음 4종 추가. sound.js 의 SOUND_MODES 와 같은 목록 유지.
+export const VALID_SOUNDS = ["off", "thock", "clicky", "typewriter", "bogeul", "ppyong", "tongtong", "ttalkkak"];
+
 export const DEFAULT_SETTINGS = {
   schemaVersion: SCHEMA_VERSION,
   theme: null, // null = 시스템 설정(prefers-color-scheme) 따름, "dark" | "light"
-  sound: "thock", // off | thock | clicky | typewriter
+  sound: "thock", // off | thock | clicky | typewriter | bogeul | ppyong | tongtong | ttalkkak
   hud: "gauge", // simple | gauge
   keyboardVisible: null, // null = 기기 기본(모바일 숨김 / PC 표시)
   keyboardTheme: "amber" // amber | emerald | sky | rose | cream
@@ -172,7 +175,7 @@ export function loadSettings() {
   const merged = Object.assign({}, DEFAULT_SETTINGS);
   if (isObject(parsed)) {
     if (parsed.theme === "dark" || parsed.theme === "light") merged.theme = parsed.theme;
-    if (["off", "thock", "clicky", "typewriter"].indexOf(parsed.sound) !== -1) merged.sound = parsed.sound;
+    if (VALID_SOUNDS.indexOf(parsed.sound) !== -1) merged.sound = parsed.sound;
     if (parsed.hud === "simple" || parsed.hud === "gauge") merged.hud = parsed.hud;
     if (typeof parsed.keyboardVisible === "boolean") merged.keyboardVisible = parsed.keyboardVisible;
     if (KEYBOARD_THEMES.indexOf(parsed.keyboardTheme) !== -1) merged.keyboardTheme = parsed.keyboardTheme;

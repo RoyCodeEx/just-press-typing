@@ -2,6 +2,18 @@
   "deckId": "dad-daily",
   "title": "40대 일상 단문",
   "description": "40대 가장의 하루 — 회사, 가계, 집안일, 육아, 건강 사이에서 툭툭 튀어나오는 자조 섞인 한 줄.",
+  "splitRule": {
+    "deckIdPattern": "dad-daily-<slug>",
+    "note": "003-3: 단문은 카테고리별 덱(deckId = dad-daily-<slug>)으로 나눠 한 판을 가볍게 진행하고, 판마다 문장 순서를 섞는다. 기존 전체 15문장 덱(deckId = dad-daily)은 과거 기록 조회 호환용으로 그대로 유지하며 덱 목록 맨 뒤에 둔다."
+  },
+  "categories": [
+    { "slug": "parenting", "category": "육아", "title": "육아 단문" },
+    { "slug": "work", "category": "회사", "title": "회사 단문" },
+    { "slug": "money", "category": "가계", "title": "가계 단문" },
+    { "slug": "chores", "category": "집안일", "title": "집안일 단문" },
+    { "slug": "health", "category": "건강", "title": "건강 단문" },
+    { "slug": "daily", "category": "일상", "title": "일상 단문" }
+  ],
   "items": [
     { "id": "dad-01", "category": "육아", "text": "시험 전날에는 아이보다 아빠가 더 막막하다." },
     { "id": "dad-02", "category": "회사", "text": "퇴근 직전에 울리는 전화는 십중팔구 팀장님이다." },
