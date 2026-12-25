@@ -26,6 +26,9 @@ const deckSelect = $("deckSelect");
 const skipBtn = $("skipBtn");
 const typingPanel = $("typingPanel");
 const mentalPanel = $("mentalPanel");
+const mdRoleBtns = Array.from(document.querySelectorAll(".md-role-btn"));
+const mdRoleBadge = $("mdRoleBadge");
+const mdRoleStatus = $("mdRoleStatus");
 const typingTarget = $("typingTarget");
 const poemBox = $("poemBox");
 const wordQueue = $("wordQueue");
@@ -75,6 +78,7 @@ const app = {
   engine: null,
   engineMeta: null,
   mental: null,
+  mentalRole: "dad",
   lastResult: null,
   customType: "sentences",
   lastOverlayFocus: null
@@ -145,28 +149,59 @@ function makeChip(text, cls, title) {
 
 /* ---------------- 덱 소스 ---------------- */
 
-/* ---------------- 단문 덱 분할 규칙 (003-3) ----------------
-   - 새 deckId: dad-daily-<slug> (예: 육아 → dad-daily-parenting, 회사 → dad-daily-work)
-     categories 정의는 data/sentences.json 의 categories [{ slug, category, title }] 에 있다.
-   - 카테고리별 덱은 문장이 2~4개라 한 판이 가볍고, 판이 시작될 때마다 순서를 섞는다(loadShortDeck).
-   - 기존 전체 15문장 덱은 deckId "dad-daily" 그대로 목록 맨 뒤에 남겨
-     과거에 저장된 dad-daily 기록이 계속 조회·표시되게 한다. */
-function shortDecks() {
+/* ---------------- 단문 덱 분할 규칙 (003-3 · 003-4) ----------------
+   - 새 deckId: <기본 deckId>-<slug> (예: 육아 → dad-daily-parenting, 잔소리 반격 → kid-nagging-counter)
+     categories 정의는 data/sentences.json 최상위(base) 와 additionalDecks[] 의 categories [{ slug, category, title }] 에 있다.
+   - 카테고리별 덱은 문장이 2~5개라 한 판이 가볍고, 판이 시작될 때마다 순서를 섞는다(loadShortDeck).
+   - 기존 전체 15문장 덱(deckId "dad-daily")은 과거 기록 조회 호환용으로 목록 맨 뒤에 남긴다.
+   - 003-4 추가 덱(kid-nagging: 아이 입장 잔소리 타파)은 분할 덱(kid-nagging-<slug>) 다음, 레거시 dad-daily 앞에 전체 덱(kid-nagging)을 둔다. */
+function shortBaseDecks() {
   if (!app.data) return [];
   const base = app.data.sentences;
-  const list = [];
+  const list = [base];
+  const extra = Array.isArray(base.additionalDecks) ? base.additionalDecks : [];
+  extra.forEach(function (d) {
+    if (d && Array.isArray(d.items)) list.push(d);
+  });
+  return list;
+}
+
+function shortDeckFromBase(base, c) {
+  const items = (base.items || []).filter(function (it) { return it.category === c.category; }).map(function (it) {
+    return { id: it.id, category: it.category, text: it.text };
+  });
+  if (!items.length) return null;
+  return {
+    deckId: base.deckId + "-" + c.slug,
+    title: c.title || (c.category + " 단문"),
+    category: c.category,
+    isSplit: true,
+    items: items
+  };
+}
+
+function shortFullDeck(base, isLegacy) {
   const cats = Array.isArray(base.categories) ? base.categories : [];
-  cats.forEach(function (c) {
-    const items = (base.items || []).filter(function (it) { return it.category === c.category; }).map(function (it) {
+  return {
+    deckId: base.deckId,
+    title: base.title + (cats.length ? " · 전체 " + (base.items || []).length + "문장" : ""),
+    isLegacy: !!isLegacy,
+    isFullDeck: !isLegacy,
+    items: (base.items || []).map(function (it) {
       return { id: it.id, category: it.category, text: it.text };
-    });
-    if (!items.length) return;
-    list.push({
-      deckId: base.deckId + "-" + c.slug,
-      title: c.title || (c.category + " 단문"),
-      category: c.category,
-      isSplit: true,
-      items: items
+    })
+  };
+}
+
+function shortDecks() {
+  if (!app.data) return [];
+  const bases = shortBaseDecks();
+  const list = [];
+  bases.forEach(function (base) {
+    const cats = Array.isArray(base.categories) ? base.categories : [];
+    cats.forEach(function (c) {
+      const deck = shortDeckFromBase(base, c);
+      if (deck) list.push(deck);
     });
   });
   if (app.custom.sentences.length) {
@@ -179,15 +214,9 @@ function shortDecks() {
       })
     });
   }
-  // 기존 전체 덱(dad-daily) — 과거 기록 호환용. 일상적인 다음 덱 순환(분할 덱 → 커스텀)에 끼지 않도록 맨 뒤에 둔다.
-  list.push({
-    deckId: base.deckId,
-    title: base.title + (cats.length ? " · 전체 " + base.items.length + "문장" : ""),
-    isLegacy: true,
-    items: base.items.map(function (it) {
-      return { id: it.id, category: it.category, text: it.text };
-    })
-  });
+  // 전체 덱 모음: 추가 덱(kid-nagging) → 기존 전체 덱(dad-daily, 맨 뒤 · 과거 기록 호환).
+  for (let i = 1; i < bases.length; i++) list.push(shortFullDeck(bases[i], false));
+  list.push(shortFullDeck(bases[0], true));
   return list;
 }
 
@@ -213,11 +242,31 @@ function longDecks() {
   return app.data.longTexts.decks;
 }
 
+/* ---------------- 멘탈 방어전 역할 (003-4: 40대 가장 / 자녀) ----------------
+   - 기본값 dad(40대 가장): data/stressWords.json 최상위 categories·specials·bosses·quips·quipFallback 을 그대로 쓴다.
+   - kid(자녀): roles.kid 가 같은 키들을 덮어쓰고, fever 는 두 역할이 공유한다.
+   - 역할 선택은 settings.mentalRole 에 저장되고, 기록의 deckId 는 dad="stress-defense" · kid="stress-defense-kid" 로 나뉜다. */
+const MENTAL_ROLE_IDS = ["dad", "kid"];
+
+function normalizeMentalRole(role) {
+  return MENTAL_ROLE_IDS.indexOf(role) !== -1 ? role : "dad";
+}
+
+function mentalRoleConfig(role) {
+  const base = app.data && app.data.stress ? app.data.stress : null;
+  if (!base) return null;
+  const r = normalizeMentalRole(role || app.mentalRole);
+  const roles = base.roles || {};
+  const meta = roles[r] || roles.dad || {};
+  return Object.assign({}, base, meta);
+}
+
 function stressPool() {
-  if (!app.data) return [];
+  const cfg = mentalRoleConfig();
+  if (!cfg) return [];
   const pool = [];
-  app.data.stress.categories.forEach(function (c) {
-    c.words.forEach(function (w) { pool.push(w); });
+  (cfg.categories || []).forEach(function (c) {
+    (c.words || []).forEach(function (w) { pool.push(w); });
   });
   app.custom.stressWords.forEach(function (it) { pool.push(it.text); });
   return pool;
@@ -387,8 +436,12 @@ function renderWordQueue(snap) {
 function updateChips(snap) {
   deckChips.textContent = "";
   if (!app.data || app.mode === "mental") {
-    deckChips.appendChild(makeChip("deckId: stress-defense · 🛡️ 멘탈 방어전", "amber"));
+    const role = normalizeMentalRole(app.mentalRole);
+    const cfg = mentalRoleConfig(role) || {};
+    const roleTag = role === "kid" ? " · 🎒 자녀" : " · 👨 40대 가장";
+    deckChips.appendChild(makeChip("deckId: " + (cfg.deckId || "stress-defense") + " · 🛡️ 멘탈 방어전", "amber"));
     deckChips.appendChild(makeChip("스트레스 단어 " + stressPool().length + "개"));
+    deckChips.appendChild(makeChip(roleTag.trim(), "", "현재 멘탈 방어전 역할"));
     return;
   }
   if (!app.current) return;
@@ -796,22 +849,68 @@ function switchMode(mode) {
   } else if (mode === "long") {
     loadLongDeck();
   } else if (mode === "mental") {
-    composer.reset("");
-    mdInput.value = "";
-    if (mdMirror) {
-      mdMirror.innerHTML = '<span class="placeholder">단어를 따라 치고 Enter / Space로 펑! 💥</span>';
-      if (mdMirror.classList) mdMirror.classList.remove("locked");
-    }
-    hud.reset();
-    renderMentalOverlay("intro");
-    updateChips(null);
-    globalThis.requestAnimationFrame(function () {
-      if (app.mental) app.mental.resize();
-    });
+    resetMentalView();
   }
 }
 
 /* ---------------- 멘탈 방어전 ---------------- */
+
+const DEFAULT_MENTAL_INTRO_DESC =
+  "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 앰버·골드 조준선이 번쩍! " +
+  "그때 Enter 또는 Space 를 누르면 펑! 하고 터져요. " +
+  "20개를 날리면 스트레스 지수가 0%가 되고, 목숨은 3개 — 바닥에 닿으면 하나씩 줄어요. " +
+  "5콤보를 이어 가면 6초간 ×3 점수의 🔥 FEVER TIME! " +
+  "가끔 반짝이는 특수 아이템(❄ 칼퇴 = 슬로우, 💥 연차 = 전체 소거, 💚 보너스 = 목숨+1·스트레스-15%p)과 " +
+  "HP 2~3의 보스 단어가 내려오고, 바닥에 가까워진 단어는 DANGER 로 흔들려요. 목숨 1개가 되면 화면이 붉게 맥동합니다.";
+
+function applyMentalRoleUI() {
+  const role = normalizeMentalRole(app.mentalRole);
+  const cfg = mentalRoleConfig(role) || {};
+  if (mentalPanel && mentalPanel.setAttribute) mentalPanel.setAttribute("data-md-role", role);
+  mdRoleBtns.forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.role === role));
+  });
+  if (mdRoleBadge) mdRoleBadge.textContent = cfg.badge || (role === "kid" ? "🎒 자녀 모드" : "👨 40대 가장 모드");
+  if (mdRoleStatus) mdRoleStatus.textContent = cfg.statusText || "";
+}
+
+/** 멘탈 방어전 입장/역할 변경 시 화면을 인트로 상태로 되돌린다 */
+function resetMentalView() {
+  hideResult();
+  composer.reset("");
+  mdInput.value = "";
+  if (mdMirror) {
+    mdMirror.innerHTML = '<span class="placeholder">단어를 따라 치고 Enter / Space로 펑! 💥</span>';
+    if (mdMirror.classList) mdMirror.classList.remove("locked");
+  }
+  hud.reset();
+  applyMentalRoleUI();
+  renderMentalOverlay("intro");
+  updateChips(null);
+  globalThis.requestAnimationFrame(function () {
+    if (app.mental) app.mental.resize();
+  });
+}
+
+/** 역할 전환: 진행 중이던 판은 멈추고 새 역할의 인트로로 돌아간다. 선택은 settings.mentalRole 에 저장. */
+function setMentalRole(role) {
+  const next = normalizeMentalRole(role);
+  if (app.mentalRole === next) return false;
+  app.mentalRole = next;
+  app.settings = Storage.saveSettings({ mentalRole: next });
+  applyMentalRoleUI();
+  if (app.mode === "mental") {
+    if (app.mental) {
+      app.mental.stop();
+      app.mental.refreshTheme();
+    }
+    resetMentalView();
+    toast(next === "kid" ? "🎒 자녀 모드로 바뀌었어요!" : "👨 40대 가장 모드로 바뀌었어요!");
+  }
+  Sound.playUiTick();
+  focusTypingInputSoon();
+  return true;
+}
 
 function renderMentalOverlay(state, result) {
   if (!mdOverlay) return;
@@ -822,6 +921,8 @@ function renderMentalOverlay(state, result) {
   }
   mdOverlay.hidden = false;
 
+  const role = normalizeMentalRole(app.mentalRole);
+  const cfg = mentalRoleConfig(role) || {};
   const card = document.createElement("div");
   card.className = "md-overlay-card";
   const title = document.createElement("h3");
@@ -830,26 +931,20 @@ function renderMentalOverlay(state, result) {
 
   if (state === "intro") {
     title.className = "md-title";
-    title.textContent = "🛡️ 멘탈 방어전";
-    desc.textContent =
-      "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 앰버·골드 조준선이 번쩍! " +
-      "그때 Enter 또는 Space 를 누르면 펑! 하고 터져요. " +
-      "20개를 날리면 스트레스 지수가 0%가 되고, 목숨은 3개 — 바닥에 닿으면 하나씩 줄어요. " +
-      "5콤보를 이어 가면 6초간 ×3 점수의 🔥 FEVER TIME! " +
-      "가끔 반짝이는 특수 아이템(❄ 칼퇴 = 슬로우, 💥 연차 = 전체 소거, 💚 보너스 = 목숨+1·스트레스-15%p)과 " +
-      "HP 2~3의 보스 단어가 내려오고, 바닥에 가까워진 단어는 DANGER 로 흔들려요. 목숨 1개가 되면 화면이 붉게 맥동합니다.";
+    title.textContent = cfg.introTitle || "🛡️ 멘탈 방어전";
+    desc.textContent = cfg.introDesc || DEFAULT_MENTAL_INTRO_DESC;
   } else if (state === "cleared") {
     title.className = "md-title big";
-    title.textContent = "오늘 하루, 잘 버텼다!";
+    title.textContent = cfg.clearedTitle || "오늘 하루, 잘 버텼다!";
     desc.textContent =
-      "스트레스 0% 달성! 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
+      (cfg.clearedLead || "스트레스 0% 달성!") + " 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
       ((result && result.destroyed) || 0) + "개 · 최고 콤보 " + ((result && result.maxCombo) || 0);
   } else {
     title.className = "md-title";
-    title.textContent = "오늘은 여기까지…";
+    title.textContent = cfg.overTitle || "오늘은 여기까지…";
     desc.textContent =
-      "스트레스가 마음을 다 덮었다. 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
-      ((result && result.destroyed) || 0) + "개. 내일 다시 버텨보자.";
+      (cfg.overLead || "스트레스가 마음을 다 덮었다.") + " 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
+      ((result && result.destroyed) || 0) + "개. " + (cfg.overTail || "내일 다시 버텨보자.");
   }
 
   const row = document.createElement("div");
@@ -875,12 +970,16 @@ function renderMentalOverlay(state, result) {
 }
 
 function handleMentalEnd(result) {
+  const role = normalizeMentalRole(app.mentalRole);
+  const cfg = mentalRoleConfig(role) || {};
+  const deckId = cfg.deckId || "stress-defense";
+  const label = role === "kid" ? "🛡️ 멘탈 방어전 · 자녀" : "🛡️ 멘탈 방어전";
   const meta = {
     mode: "mental",
-    deckId: "stress-defense",
+    deckId: deckId,
     isCustomDeck: app.custom.stressWords.length > 0,
-    title: result.cleared ? "🛡️ 멘탈 방어전 클리어!" : "🛡️ 멘탈 방어전 종료",
-    sub: "점수 " + (result.score || 0).toLocaleString("ko-KR") + "점 · 격파 " + (result.destroyed || 0) + "개 · Lv." + (result.level || 1) + " · deckId: stress-defense"
+    title: result.cleared ? label + " 클리어!" : label + " 종료",
+    sub: "점수 " + (result.score || 0).toLocaleString("ko-KR") + "점 · 격파 " + (result.destroyed || 0) + "개 · Lv." + (result.level || 1) + " · deckId: " + deckId
   };
   recordAndShow(meta, result);
 }
@@ -919,7 +1018,7 @@ function initMental() {
       slowBadge: $("mdSlowBadge")
     },
     getPool: stressPool,
-    getExtras: function () { return app.data ? app.data.stress : null; },
+    getExtras: function () { return mentalRoleConfig(); },
     sound: {
       playBurst: Sound.playBurst,
       playMiss: Sound.playMiss,
@@ -1419,6 +1518,12 @@ function wireStaticHandlers() {
     });
   });
 
+  mdRoleBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setMentalRole(btn.dataset.role);
+    });
+  });
+
   deckSelect.addEventListener("change", function () {
     app.variant[app.mode] = deckSelect.value;
     if (app.mode === "short") {
@@ -1645,6 +1750,10 @@ async function init() {
     showLoadError();
     return;
   }
+
+  // 003-4: 저장된 멘탈 방어전 역할 복원(기본 dad · 40대 가장)
+  app.mentalRole = normalizeMentalRole(app.settings.mentalRole);
+  applyMentalRoleUI();
 
   initMental();
   switchMode("word"); // 기본 탭: 낱말 연습

@@ -290,7 +290,7 @@ check("init: words tab pressed in DOM", ev("(function(){ var t = document.queryS
 check("init: word mode chips (home)", "deckId: home" in ev("document.getElementById('deckChips').textContent"), ev("document.getElementById('deckChips').textContent"))
 check("init: word target rendered", len(ev("document.getElementById('typingTarget').textContent")) > 0 and ev("document.getElementById('typingTarget').classList.contains('word-target')"), ev("document.getElementById('typingTarget').textContent"))
 check("init: gauge hud visible, simple hidden", ev("document.getElementById('hudSimple').hidden === true && document.getElementById('hudGauge').hidden === false"))
-check("init: deckSelect has 4 word decks (no custom yet)", ev("document.getElementById('deckSelect')._children.length") == 4, str(ev("document.getElementById('deckSelect')._children.length")))
+check("init: deckSelect has 5 word decks (4 classic + kid-nagging, no custom yet)", ev("document.getElementById('deckSelect')._children.length") == 5, str(ev("document.getElementById('deckSelect')._children.length")))
 check("init: keyboard built 4 rows", ev("document.getElementById('kbRows')._children.length") == 4, str(ev("document.getElementById('kbRows')._children.length")))
 check("init: kb default theme amber", ev("document.getElementById('kbWrap').getAttribute('data-kb-theme')") == "amber", str(ev("document.getElementById('kbWrap').getAttribute('data-kb-theme')")))
 check("init: 5 kb theme buttons", len(tree.xpath("//button[contains(@class,'kb-theme-btn')]")) == 5)
@@ -306,8 +306,8 @@ ev("__flushTimers()")
 check("short: default deck is split category deck dad-daily-parenting", "deckId: dad-daily-parenting" in ev("document.getElementById('deckChips').textContent") and "육아 단문" in ev("document.getElementById('deckChips').textContent"), ev("document.getElementById('deckChips').textContent"))
 check("short: split deck has 2 육아 sentences", ev("app.engine.segments.length") == 2 and sorted(ev("app.engine.segments.join('|')").split("|")) == sorted(YUKA_SENTS), ev("app.engine.segments.join('|')"))
 check("short: first sentence rendered", ev("app.engine.target") in YUKA_SENTS, ev("document.getElementById('typingTarget').textContent"))
-check("short: deckSelect has 7 options (6 category decks + legacy dad-daily, no custom yet)", ev("document.getElementById('deckSelect')._children.length") == 7, str(ev("document.getElementById('deckSelect')._children.length")))
-check("short: deck option ids follow dad-daily-<slug> rule", ev("[].slice.call(document.getElementById('deckSelect')._children).map(function(o){return o.value;}).join(',')") == "dad-daily-parenting,dad-daily-work,dad-daily-money,dad-daily-chores,dad-daily-health,dad-daily-daily,dad-daily", ev("[].slice.call(document.getElementById('deckSelect')._children).map(function(o){return o.value;}).join(',')"))
+check("short: deckSelect has 11 options (6 dad split + 3 kid split + kid full + legacy dad-daily, no custom yet)", ev("document.getElementById('deckSelect')._children.length") == 11, str(ev("document.getElementById('deckSelect')._children.length")))
+check("short: deck option ids follow dad-daily-<slug> / kid-nagging-<slug> rule", ev("[].slice.call(document.getElementById('deckSelect')._children).map(function(o){return o.value;}).join(',')") == "dad-daily-parenting,dad-daily-work,dad-daily-money,dad-daily-chores,dad-daily-health,dad-daily-daily,kid-nagging-counter,kid-nagging-school,kid-nagging-vacation,kid-nagging,dad-daily", ev("[].slice.call(document.getElementById('deckSelect')._children).map(function(o){return o.value;}).join(',')"))
 
 # window keydown helper (for result card Enter / physical key checks)
 ev("""
@@ -542,7 +542,7 @@ check("short: restart chip back to 문장 1 / 2", "문장 1 / 2" in ev("document
 click_mode("word")
 check("word mode chips", "deckId: home" in ev("document.getElementById('deckChips').textContent"), ev("document.getElementById('deckChips').textContent"))
 check("word target has word-target class", ev("document.getElementById('typingTarget').classList.contains('word-target')") and ev("document.getElementById('wordQueue').hidden") == False)
-check("word select has 4 decks", ev("document.getElementById('deckSelect')._children.length") == 4, str(ev("document.getElementById('deckSelect')._children.length")))
+check("word select has 5 decks", ev("document.getElementById('deckSelect')._children.length") == 5, str(ev("document.getElementById('deckSelect')._children.length")))
 # virtual keyboard click test: press keys for first word via pointerdown handlers
 first_word = ev("app.wordQueue ? app.wordQueue[0] : ''") if False else None
 q = json.loads(ev("JSON.stringify(app_wordQueue_probe())") if False else "null") if False else None
@@ -841,9 +841,9 @@ check("export toast", "JSON" in ev("document.getElementById('toast').textContent
 ev("__click('customCloseBtn')")
 check("modal closes", ev("document.getElementById('customModal').hidden === true"))
 
-# short mode should now have the custom deck option added (7 built-in/legacy + 1 custom = 8)
+# short mode should now have the custom deck option added (11 built-in/legacy + 1 custom = 12)
 click_mode("short")
-check("short select now has custom deck option", ev("document.getElementById('deckSelect')._children.length") == 8, str(ev("document.getElementById('deckSelect')._children.length")))
+check("short select now has custom deck option", ev("document.getElementById('deckSelect')._children.length") == 12, str(ev("document.getElementById('deckSelect')._children.length")))
 # switch to custom deck via select change event
 ev("""
   (function(){
@@ -1881,24 +1881,34 @@ check("r5 word: next hint visible", ev("document.getElementById('resultNextHint'
 ev("__winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 word: Enter → next deck school loaded, result hidden, fresh engine", ev("app.variant.word") == "school" and ev("document.getElementById('resultCard').hidden") is True and ev("app.engine.segIndex") == 0 and ev("app.engine.committed") == "" and "deckId: school" in ev("document.getElementById('deckChips').textContent"), str(ev("JSON.stringify([app.variant.word, document.getElementById('resultCard').hidden, app.engine.segIndex, document.getElementById('deckChips').textContent])")))
-# 아이 학교 완료 → 결과 카드의 다음 덱은 처음으로 돌아와 집안일(home)
+# 아이 학교 완료 → 결과 카드의 다음 덱은 새로 추가된 자녀 낱말 덱(🙉 아이 잔소리 타파, 24개)
 while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
     ev("__click('skipBtn')")
 lw6 = ev("app.engine.target")
 ev("__typeWordIME(%s)" % json.dumps(lw6, ensure_ascii=False))
 ev("__advanceKey('Space', true, %s)" % json.dumps(lw6, ensure_ascii=False))
-check("r5 word: school done → result card · next wraps to 집안일", ev("document.getElementById('resultCard').hidden === false") and "집안일" in ev("document.getElementById('nextBtn').textContent") and "집안일" in ev("document.getElementById('resultNextHint').textContent"), str(ev("JSON.stringify([document.getElementById('resultTitle').textContent, document.getElementById('nextBtn').textContent, document.getElementById('resultNextHint').textContent])")))
+check("r5 word: school done → result card · next is new kid-nagging deck (24 words)", ev("document.getElementById('resultCard').hidden === false") and "아이 잔소리 타파" in ev("document.getElementById('nextBtn').textContent") and "아이 잔소리 타파" in ev("document.getElementById('resultNextHint').textContent") and "낱말 24개" in ev("document.getElementById('resultNextHint').textContent"), str(ev("JSON.stringify([document.getElementById('resultTitle').textContent, document.getElementById('nextBtn').textContent, document.getElementById('resultNextHint').textContent])")))
+ev("__winKey('Enter', 'Enter')")
+ev("__flushTimers()")
+check("r5 word: Enter → kid-nagging deck loaded, result hidden", ev("app.variant.word") == "kid-nagging" and ev("document.getElementById('resultCard').hidden") is True and ev("app.engine.segments.length") == 24 and "deckId: kid-nagging" in ev("document.getElementById('deckChips').textContent"), str(ev("JSON.stringify([app.variant.word, app.engine.segments.length, document.getElementById('deckChips').textContent])")))
+# 자녀 낱말 덱 완료 → 다음은 처음으로 돌아와 집안일(home)
+while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
+    ev("__click('skipBtn')")
+lw6b = ev("app.engine.target")
+ev("__typeWordIME(%s)" % json.dumps(lw6b, ensure_ascii=False))
+ev("__advanceKey('Space', true, %s)" % json.dumps(lw6b, ensure_ascii=False))
+check("r5 word: kid-nagging done → result card · next wraps to 집안일", ev("document.getElementById('resultCard').hidden === false") and "집안일" in ev("document.getElementById('nextBtn').textContent") and "집안일" in ev("document.getElementById('resultNextHint').textContent"), str(ev("JSON.stringify([document.getElementById('resultTitle').textContent, document.getElementById('nextBtn').textContent, document.getElementById('resultNextHint').textContent])")))
 ev("__winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 word: Enter → home deck loaded again, result hidden", ev("app.variant.word") == "home" and ev("document.getElementById('resultCard').hidden") is True and "deckId: home" in ev("document.getElementById('deckChips').textContent"))
 
-# (C) 단문 덱 목록: 카테고리 분할 덱 6개 + 커스텀 + legacy dad-daily(맨 뒤). 일상 덱 다음이 커스텀이 되게 일상을 고른다.
+# (C) 단문 덱 목록: 아빠 분할 6개 + 자녀 분할 3개 + 커스텀 + kid-nagging(전체) + legacy dad-daily(맨 뒤). 마지막 분할 덱(kid-nagging-vacation) 다음이 커스텀이 되게 고른다.
 click_mode("short")
 ev("__flushTimers()")
-check("r5 short: short deck loaded before finish (8 options: 6 split + custom + legacy)", ev("app.engine.segments.length") >= 1 and ev("document.getElementById('deckSelect')._children.length") == 8, ev("JSON.stringify([app.variant.short, app.engine.segments.length, document.getElementById('deckSelect')._children.length])"))
-ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value='dad-daily-daily'; __fire(sel,'change',{}); })()")
+check("r5 short: short deck loaded before finish (12 options: 9 split + kid full + custom + legacy)", ev("app.engine.segments.length") >= 1 and ev("document.getElementById('deckSelect')._children.length") == 12, ev("JSON.stringify([app.variant.short, app.engine.segments.length, document.getElementById('deckSelect')._children.length])"))
+ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value='kid-nagging-vacation'; __fire(sel,'change',{}); })()")
 ev("__flushTimers()")
-check("r5 short: last category deck 일상 loaded (4 sentences) before finish", ev("app.variant.short") == "dad-daily-daily" and ev("app.engine.segments.length") == 4)
+check("r5 short: last split deck (kid-nagging-vacation) loaded (5 sentences) before finish", ev("app.variant.short") == "kid-nagging-vacation" and ev("app.engine.segments.length") == 5)
 while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
     ev("__click('skipBtn')")
 ls5 = ev("app.engine.target")
@@ -1911,7 +1921,7 @@ ev("__winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 short: Enter moves to custom sentence deck, result hidden", ev("document.getElementById('resultCard').hidden") is True and ev("app.variant.short") == ev("Storage.CUSTOM_DECK_IDS.sentences") and ev("app.engine.segIndex") == 0, str(ev("JSON.stringify([document.getElementById('resultCard').hidden, app.variant.short, app.engine.segIndex])")))
 # 커스텀 단문이 없고 카테고리 분할도 없는 상태(단문 덱 1개뿐): 같은 덱 재시작으로 자연스럽게 안내
-ev("(function(){ globalThis.__savedCats = app.data.sentences.categories; app.data.sentences.categories = []; app.custom.sentences = []; app.variant.short = 'dad-daily'; app.shortIndex = 0; Math.random = function(){ return 0.999999; }; loadShortDeck(); Math.random = globalThis.__origRandom; })()")
+ev("(function(){ globalThis.__savedCats = app.data.sentences.categories; globalThis.__savedExtra = app.data.sentences.additionalDecks; app.data.sentences.categories = []; app.data.sentences.additionalDecks = []; app.custom.sentences = []; app.variant.short = 'dad-daily'; app.shortIndex = 0; Math.random = function(){ return 0.999999; }; loadShortDeck(); Math.random = globalThis.__origRandom; })()")
 ev("__flushTimers()")
 check("r5 short: single dad-daily deck only (1 deck now)", ev("app.variant.short") == "dad-daily" and ev("app.engine.segments.length") == 15 and ev("document.getElementById('deckSelect')._children.length") == 1, str(ev("JSON.stringify([app.variant.short, app.engine.segments.length, document.getElementById('deckSelect')._children.length])")))
 while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
@@ -1926,7 +1936,7 @@ ev("__winKey('Enter', 'Enter')")
 ev("Math.random = globalThis.__origRandom;")
 ev("__flushTimers()")
 check("r5 short: Enter restarts same deck at sentence 1, result hidden", ev("document.getElementById('resultCard').hidden") is True and ev("app.engine.segIndex") == 0 and ev("app.engine.target") == SENT1, ev("document.getElementById('typingTarget').textContent"))
-ev("(function(){ app.data.sentences.categories = globalThis.__savedCats; })()")
+ev("(function(){ app.data.sentences.categories = globalThis.__savedCats; app.data.sentences.additionalDecks = globalThis.__savedExtra; })()")
 
 # (D) 멘탈 방어전: 캔버스 높이 확장/축소 시 floor · 단어 위치 비율 보정
 click_mode("mental")
@@ -2078,6 +2088,233 @@ ev("globalThis.navigator.share = function(){ return Promise.reject(new Error('fa
 drain()
 check("003-3 share: failure falls back to clipboard copy", ev("__copied.length") >= 1 and "일단 눌러보는 타자" in ev("__copied[0]"), str(ev("__copied.length")))
 ev("delete globalThis.navigator.share;")
+
+# ---------- 003-4: 아이 입장 잔소리 타파 덱 + 멘탈 방어전 역할 분리 (40대 가장 / 자녀) ----------
+SW4 = json.loads((ROOT / "data" / "stressWords.json").read_text(encoding="utf-8"))
+WORDS4 = json.loads((ROOT / "data" / "words.json").read_text(encoding="utf-8"))
+SENT4 = json.loads((ROOT / "data" / "sentences.json").read_text(encoding="utf-8"))
+KID_WORD_DECK = next(d for d in WORDS4["decks"] if d["deckId"] == "kid-nagging")
+KID_SENT_DECKS = next(d for d in SENT4["additionalDecks"] if d["deckId"] == "kid-nagging")
+KID_ROLE = SW4["roles"]["kid"]
+DAD_POOL4 = [w for c in SW4["categories"] for w in c["words"]]
+KID_POOL4 = [w for c in KID_ROLE["categories"] for w in c["words"]]
+
+def click_role(role):
+    ev("""
+      (function(){
+        var btns = document.querySelectorAll('.md-role-btn');
+        for (var i=0;i<btns.length;i++) if (btns[i].dataset.role === %s) __fire(btns[i], 'click', {});
+      })();
+    """ % json.dumps(role))
+
+# --- static html: role selector ---
+role_btns = tree.xpath("//*[@id='mdRoleSwitch']//button[contains(@class,'md-role-btn')]")
+check("003-4 html: role switch has [40대 가장] [자녀] buttons, default dad pressed",
+      [b.get("data-role") for b in role_btns] == ["dad", "kid"] and [b.get("aria-pressed") for b in role_btns] == ["true", "false"]
+      and "40대 가장" in role_btns[0].text_content() and "자녀" in role_btns[1].text_content()
+      and all(b.get("aria-label") for b in role_btns), str([(b.get("data-role"), b.text_content()) for b in role_btns]))
+check("003-4 html: role badge/status elements + default data-md-role=dad",
+      len(tree.xpath("//*[@id='mdRoleBadge']")) == 1 and len(tree.xpath("//*[@id='mdRoleStatus']")) == 1
+      and tree.xpath("//*[@id='mentalPanel']")[0].get("data-md-role") == "dad")
+
+# --- word deck: kid-nagging (24 words) ---
+click_mode("word")
+ev("__flushTimers()")
+opts4 = json.loads(ev("JSON.stringify([].slice.call(document.getElementById('deckSelect')._children).map(function(o){return o.value;}))"))
+check("003-4 word: deckSelect has kid-nagging as 5th deck", opts4 == ["home", "work", "market", "school", "kid-nagging"], str(opts4))
+ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value='kid-nagging'; __fire(sel,'change',{}); })()")
+ev("__flushTimers()")
+check("003-4 word: kid-nagging loads all 24 words + chips",
+      ev("app.variant.word") == "kid-nagging" and sorted(ev("app.engine.segments.join('|')").split("|")) == sorted(KID_WORD_DECK["items"])
+      and "deckId: kid-nagging" in ev("document.getElementById('deckChips').textContent")
+      and "아이 잔소리 타파" in ev("document.getElementById('deckChips').textContent")
+      and "낱말 1 / 24" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('deckChips').textContent"))
+orders4 = set()
+for _ in range(10):
+    ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value='kid-nagging'; __fire(sel,'change',{}); })()")
+    orders4.add(ev("app.engine.segments.join('|')"))
+check("003-4 word: kid-nagging order shuffles between rounds", len(orders4) > 1 and len(orders4) <= 10, str(len(orders4)))
+
+# --- short decks: kid-nagging-* split + full kid-nagging ---
+click_mode("short")
+ev("__flushTimers()")
+kid_short_ids = [o["value"] for o in json.loads(ev("JSON.stringify([].slice.call(document.getElementById('deckSelect')._children).map(function(o){return {value:o.value, label:o.textContent};}))"))]
+check("003-4 short: deck list has kid-nagging-counter/school/vacation + full kid-nagging before legacy dad-daily",
+      "kid-nagging-counter" in kid_short_ids and "kid-nagging-school" in kid_short_ids and "kid-nagging-vacation" in kid_short_ids
+      and "kid-nagging" in kid_short_ids and kid_short_ids.index("kid-nagging") < kid_short_ids.index("dad-daily")
+      and kid_short_ids.index("kid-nagging-vacation") < kid_short_ids.index("kid-nagging"),
+      str(kid_short_ids))
+ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value='kid-nagging-counter'; __fire(sel,'change',{}); })()")
+ev("__flushTimers()")
+COUNTER_SENTS = [i["text"] for i in KID_SENT_DECKS["items"] if i["category"] == "잔소리 반격"]
+check("003-4 short: kid-nagging-counter loads 5 잔소리 반격 sentences + chips",
+      ev("app.variant.short") == "kid-nagging-counter" and ev("app.engine.segments.length") == 5
+      and sorted(ev("app.engine.segments.join('|')").split("|")) == sorted(COUNTER_SENTS)
+      and "deckId: kid-nagging-counter" in ev("document.getElementById('deckChips').textContent")
+      and "잔소리 반격" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('deckChips').textContent"))
+while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
+    ev("__click('skipBtn')")
+ls_k = ev("app.engine.target")
+ev("__imeSeq([%s])" % json.dumps(ls_k, ensure_ascii=False))
+ev("__advanceKey('Space', true, %s)" % json.dumps(ls_k, ensure_ascii=False))
+check("003-4 short: kid counter deck finish → result 5 / 5 + deckId kid-nagging-counter",
+      ev("document.getElementById('resultCard').hidden === false") and "5 / 5" in ev("document.getElementById('resultSub').textContent")
+      and "kid-nagging-counter" in ev("document.getElementById('resultSub').textContent")
+      and "잔소리 반격 단문" in ev("document.getElementById('resultTitle').textContent"),
+      ev("document.getElementById('resultSub').textContent"))
+kid_rec = json.loads(ev("JSON.stringify(JSON.parse(localStorage.getItem('jpt.records')).records.slice(-1)[0])"))
+check("003-4 short: record saved with deckId kid-nagging-counter (separate from dad-daily-*)",
+      kid_rec["mode"] == "short" and kid_rec["deckId"] == "kid-nagging-counter", json.dumps(kid_rec, ensure_ascii=False))
+ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value='kid-nagging'; __fire(sel,'change',{}); })()")
+ev("__flushTimers()")
+check("003-4 short: full kid-nagging deck has 15 sentences",
+      ev("app.variant.short") == "kid-nagging" and ev("app.engine.segments.length") == 15
+      and "deckId: kid-nagging" in ev("document.getElementById('deckChips').textContent"), ev("document.getElementById('deckChips').textContent"))
+
+# --- mental defense: default dad role (compatibility) ---
+click_mode("mental")
+ev("__flushTimers()")
+check("003-4 mental: default role dad (state + settings default + panel data-md-role)",
+      ev("app.mentalRole") == "dad" and ev("loadSettings().mentalRole") == "dad"
+      and ev("document.getElementById('mentalPanel').getAttribute('data-md-role')") == "dad")
+check("003-4 mental: dad buttons pressed + badge/status text",
+      ev("(function(){ var b=document.querySelectorAll('.md-role-btn'); return b[0].getAttribute('aria-pressed')==='true' && b[1].getAttribute('aria-pressed')==='false'; })()")
+      and "40대 가장" in ev("document.getElementById('mdRoleBadge').textContent")
+      and "40대 가장" in ev("document.getElementById('mdRoleStatus').textContent"),
+      ev("document.getElementById('mdRoleBadge').textContent + ' / ' + document.getElementById('mdRoleStatus').textContent"))
+check("003-4 mental: dad pool 31 words + chips deckId stress-defense",
+      ev("stressPool().length") == len(DAD_POOL4) and sorted(json.loads(ev("JSON.stringify(stressPool())"))) == sorted(DAD_POOL4)
+      and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent")
+      and "스트레스 단어 31개" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('deckChips').textContent"))
+check("003-4 mental: dad intro overlay shows dad specials (칼퇴) not kid (휴강)",
+      "멘탈 방어전" in ev("document.getElementById('mdOverlay').textContent")
+      and "칼퇴" in ev("document.getElementById('mdOverlay').textContent")
+      and "휴강" not in ev("document.getElementById('mdOverlay').textContent"),
+      ev("document.getElementById('mdOverlay').textContent")[:140])
+
+# --- switch to kid role ---
+click_role("kid")
+check("003-4 kid: role switches to kid + settings.mentalRole saved + panel data-md-role",
+      ev("app.mentalRole") == "kid" and ev("loadSettings().mentalRole") == "kid"
+      and json.loads(ev("localStorage.getItem('jpt.settings')"))["mentalRole"] == "kid"
+      and ev("document.getElementById('mentalPanel').getAttribute('data-md-role')") == "kid")
+check("003-4 kid: buttons + badge/status switched",
+      ev("(function(){ var b=document.querySelectorAll('.md-role-btn'); return b[0].getAttribute('aria-pressed')==='false' && b[1].getAttribute('aria-pressed')==='true'; })()")
+      and "자녀" in ev("document.getElementById('mdRoleBadge').textContent")
+      and "잔소리" in ev("document.getElementById('mdRoleStatus').textContent"),
+      ev("document.getElementById('mdRoleBadge').textContent + ' / ' + document.getElementById('mdRoleStatus').textContent"))
+check("003-4 kid: pool 40 kid words + chips deckId stress-defense-kid · 🎒 자녀",
+      ev("stressPool().length") == len(KID_POOL4) and sorted(json.loads(ev("JSON.stringify(stressPool())"))) == sorted(KID_POOL4)
+      and "deckId: stress-defense-kid" in ev("document.getElementById('deckChips').textContent")
+      and "스트레스 단어 40개" in ev("document.getElementById('deckChips').textContent")
+      and "자녀" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('deckChips').textContent"))
+check("003-4 kid: intro overlay shows kid title/desc (휴강·용돈인상) not dad (칼퇴)",
+      "멘탈 방어전 · 자녀" in ev("document.getElementById('mdOverlay').textContent")
+      and "휴강" in ev("document.getElementById('mdOverlay').textContent")
+      and "용돈인상" in ev("document.getElementById('mdOverlay').textContent")
+      and "칼퇴" not in ev("document.getElementById('mdOverlay').textContent"),
+      ev("document.getElementById('mdOverlay').textContent")[:160])
+
+# --- kid game: falling words from kid pool, kid quip, kid special (휴강), kid boss (시험기간) ---
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+d0k = md_dbg()
+for _ in range(80):
+    if d0k["drops"] or d0k["state"] != "running":
+        break
+    md_tick(1)
+    d0k = md_dbg()
+check("003-4 kid game: running + falling drops come from kid pool only",
+      d0k["state"] == "running" and len(d0k["drops"]) >= 1 and all(x["word"] in KID_POOL4 for x in d0k["drops"]),
+      json.dumps([x["word"] for x in d0k["drops"]], ensure_ascii=False))
+dk1, k1k = md_kill_next()
+expected_quip = (KID_ROLE["quips"].get(k1k["word"]) if k1k else None)
+check("003-4 kid game: destroy shows kid inner-voice quip (or kid fallback)",
+      k1k is not None and any(p["text"] == expected_quip or p["text"] in KID_ROLE["quipFallback"] for p in dk1["popups"]),
+      json.dumps(dk1["popups"], ensure_ascii=False))
+for _ in range(3):
+    dkx, _kx = md_kill_next()
+    if dkx["state"] != "running":
+        break
+d_sp, sp_k = md_wait(lambda x: x["kind"] == "special", max_ticks=200)
+check("003-4 kid game: 4 kills → kid slow special 휴강 (❄) spawns",
+      sp_k is not None and sp_k["special"] == "slow" and sp_k["word"] == "휴강" and sp_k["icon"] == "❄",
+      json.dumps(sp_k, ensure_ascii=False))
+if sp_k is not None:
+    after_sp, r_sp = md_kill_drop(sp_k)
+    check("003-4 kid game: 휴강 kill = 5s slow + ❄ 휴강 슬로우 badge + kid quip",
+          after_sp["lastItem"] == {"type": "slow", "word": "휴강"} and after_sp["slowRemainingMs"] == 5000
+          and ev("document.getElementById('mdSlowBadge').textContent").startswith("❄ 휴강 슬로우")
+          and any(p["text"] == KID_ROLE["quips"]["휴강"] for p in after_sp["popups"]),
+          json.dumps([after_sp["lastItem"], ev("document.getElementById('mdSlowBadge').textContent")], ensure_ascii=False))
+boss_k = None
+for _ in range(240):
+    dcur = md_dbg()
+    if dcur["state"] != "running":
+        break
+    bs = [x for x in dcur["drops"] if x["kind"] == "boss"]
+    if bs:
+        boss_k = bs[0]
+        break
+    ws = [x for x in dcur["drops"] if x["kind"] == "word"]
+    if ws:
+        md_kill_drop(max(ws, key=lambda x: x["y"]))
+    else:
+        md_tick(1)
+check("003-4 kid game: 8-kill cadence spawns kid boss 시험기간 (HP 2)",
+      boss_k is not None and boss_k["word"] == "시험기간" and boss_k["maxHp"] == 2 and boss_k["hp"] == 2,
+      json.dumps(boss_k, ensure_ascii=False))
+
+# --- role switch while running: stops kid run, back to dad intro ---
+click_role("dad")
+ev("__flushTimers()")
+check("003-4 switch: dad role stops kid run, returns to dad intro, saves dad again",
+      ev("app.mentalRole") == "dad" and ev("app.mental.isRunning()") is False
+      and ev("document.getElementById('mdOverlay').hidden") is False
+      and "칼퇴" in ev("document.getElementById('mdOverlay').textContent")
+      and ev("document.getElementById('mentalPanel').getAttribute('data-md-role')") == "dad"
+      and ev("loadSettings().mentalRole") == "dad"
+      and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('mdOverlay').textContent")[:100])
+
+# --- kid role game over → kid overlay + result card deckId stress-defense-kid + record ---
+click_role("kid")
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+over_k = False
+for i in range(1400):
+    md_tick(1)
+    if ev("app.mental.getState()") == "over" and ev("document.getElementById('mdOverlay').hidden === false"):
+        over_k = True
+        break
+check("003-4 kid game over: kid overlay title + result card 자녀 · deckId stress-defense-kid",
+      over_k and "오늘은 잔소리에 졌다" in ev("document.getElementById('mdOverlay').textContent")
+      and ev("document.getElementById('resultCard').hidden") is False
+      and "자녀" in ev("document.getElementById('resultTitle').textContent")
+      and "deckId: stress-defense-kid" in ev("document.getElementById('resultSub').textContent"),
+      ev("document.getElementById('resultSub').textContent"))
+rec_k = json.loads(ev("JSON.stringify(JSON.parse(localStorage.getItem('jpt.records')).records.slice(-1)[0])"))
+check("003-4 kid game over: record saved with deckId stress-defense-kid + score",
+      rec_k["mode"] == "mental" and rec_k["deckId"] == "stress-defense-kid" and "score" in rec_k,
+      json.dumps(rec_k, ensure_ascii=False))
+
+# --- back to dad: pool/intro/chips restored ---
+click_role("dad")
+ev("__flushTimers()")
+check("003-4 dad restored: pool 31, dad intro (칼퇴), chips stress-defense, settings dad",
+      ev("app.mentalRole") == "dad" and ev("stressPool().length") == len(DAD_POOL4)
+      and "칼퇴" in ev("document.getElementById('mdOverlay').textContent")
+      and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent")
+      and ev("loadSettings().mentalRole") == "dad")
+ev("Math.random = globalThis.__origRandom;")
+click_mode("word")
+ev("__flushTimers()")
 
 fails = [r for r in results if not r[1]]
 print("\nTOTAL", len(results), "PASS", len(results) - len(fails), "FAIL", len(fails))

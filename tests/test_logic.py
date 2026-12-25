@@ -490,6 +490,83 @@ counts = {c["category"]: sum(1 for it in SENT["items"] if it.get("category") == 
 check("sentences: every category has 2~5 items and totals 15", sum(counts.values()) == 15 and len(SENT["items"]) == 15 and all(2 <= n <= 5 for n in counts.values()), str(counts))
 check("sentences: legacy deckId dad-daily kept + items categories all covered", SENT.get("deckId") == "dad-daily" and set(it.get("category") for it in SENT["items"]) == set(c["category"] for c in cats))
 
+# ---------- 003-4: 아이 입장 잔소리 타파 덱 + 멘탈 방어전 역할 분리 데이터 ----------
+KID_REQ_WORDS = "방치워라 숙제했니 게임그만 손씻어라 일찍자라 밥먹어라 양치해라 휴대폰놔 공부해야지 제때가라 알겠다고요 이따가요 딱한판만 오분만더 진짜끝남 벌써치움".split()
+KID_REQ_SENTS = ["엄마, 방금 치우려고 일어났어요.", "게임 한 판만 딱 더 하고 끌게요!", "숙제 하려고 연필 딱 잡았거든요?",
+                 "오 분만 더 있다가 씻으면 안 돼요?", "알겠어요, 알겠다고요, 진짜 알겠어요!",
+                 "제 방은 제 방식대로 정리가 된 거예요.", "학원 가기 전에 숨 좀 돌리고 싶어요.", "방학인데 왜 평일보다 더 바쁜 거죠?"]
+WORDS4 = json.loads((ROOT / "data" / "words.json").read_text(encoding="utf-8"))
+kid_word_deck = next((d for d in WORDS4.get("decks", []) if d.get("deckId") == "kid-nagging"), None)
+check("003-4 words: classic 4 decks unchanged (home/work/market/school)",
+      [d.get("deckId") for d in WORDS4["decks"][:4]] == ["home", "work", "market", "school"], str([d.get("deckId") for d in WORDS4["decks"]]))
+check("003-4 words: kid-nagging deck exists with 20~24 unique words",
+      kid_word_deck is not None and 20 <= len(kid_word_deck["items"]) <= 24 and len(set(kid_word_deck["items"])) == len(kid_word_deck["items"]),
+      str(kid_word_deck and len(kid_word_deck["items"])))
+check("003-4 words: kid-nagging includes all 16 requested words",
+      kid_word_deck is not None and all(w in kid_word_deck["items"] for w in KID_REQ_WORDS),
+      str([w for w in KID_REQ_WORDS if not kid_word_deck or w not in kid_word_deck["items"]]))
+check("003-4 words: kid-nagging deckId unique + emoji/title present",
+      len([d for d in WORDS4["decks"] if d.get("deckId") == "kid-nagging"]) == 1 and kid_word_deck.get("title") and kid_word_deck.get("emoji"))
+
+SENT4 = json.loads((ROOT / "data" / "sentences.json").read_text(encoding="utf-8"))
+kid_sent_deck = next((d for d in SENT4.get("additionalDecks", []) if d.get("deckId") == "kid-nagging"), None)
+check("003-4 sentences: base dad-daily untouched + additionalDecks has kid-nagging",
+      SENT4.get("deckId") == "dad-daily" and len(SENT4.get("items", [])) == 15 and kid_sent_deck is not None,
+      str([d.get("deckId") for d in SENT4.get("additionalDecks", [])]))
+kcat = kid_sent_deck.get("categories", []) if kid_sent_deck else []
+check("003-4 sentences: kid splitRule kid-nagging-<slug> + 3 categories",
+      kid_sent_deck is not None and kid_sent_deck.get("splitRule", {}).get("deckIdPattern") == "kid-nagging-<slug>"
+      and [c.get("slug") for c in kcat] == ["counter", "school", "vacation"],
+      str(kid_sent_deck and kid_sent_deck.get("splitRule")))
+kitems = kid_sent_deck["items"] if kid_sent_deck else []
+check("003-4 sentences: kid-nagging has 12~15 unique sentences incl. all 8 requested",
+      12 <= len(kitems) <= 15 and len(set(i["text"] for i in kitems)) == len(kitems) and all(t in [i["text"] for i in kitems] for t in KID_REQ_SENTS),
+      str(len(kitems)))
+kcounts = {c["category"]: sum(1 for it in kitems if it.get("category") == c["category"]) for c in kcat}
+check("003-4 sentences: every kid category has 5 sentences, all covered",
+      all(n == 5 for n in kcounts.values()) and set(it.get("category") for it in kitems) == set(c["category"] for c in kcat), str(kcounts))
+check("003-4 sentences: kid item ids kid-01.. + deckId doesn't collide with dad-daily*",
+      all(it["id"].startswith("kid-") for it in kitems) and kid_sent_deck.get("deckId") == "kid-nagging" and not kid_sent_deck.get("deckId", "").startswith("dad-daily"))
+
+SW4 = json.loads((ROOT / "data" / "stressWords.json").read_text(encoding="utf-8"))
+roles = SW4.get("roles", {})
+kid_role = roles.get("kid", {})
+kid_pool = [w for c in kid_role.get("categories", []) for w in c.get("words", [])]
+dad_pool = [w for c in SW4.get("categories", []) for w in c.get("words", [])]
+check("003-4 stress: dad default top-level pool (31 words) untouched and role dad metadata present",
+      len(dad_pool) == 31 and roles.get("dad", {}).get("deckId") == "stress-defense", str([len(dad_pool), roles.get("dad")]))
+check("003-4 stress: kid role deckId stress-defense-kid + 4 categories, 30~40 words, no overlap with dad pool",
+      kid_role.get("deckId") == "stress-defense-kid" and len(kid_role.get("categories", [])) == 4 and 30 <= len(kid_pool) <= 40
+      and len(set(kid_pool)) == len(kid_pool) and not (set(kid_pool) & set(dad_pool)), str(len(kid_pool)))
+check("003-4 stress: kid pool includes all 16 requested words", all(w in kid_pool for w in KID_REQ_WORDS), str([w for w in KID_REQ_WORDS if w not in kid_pool]))
+krole_spec = {s.get("type"): s for s in kid_role.get("specials", [])}
+check("003-4 stress: kid specials 3 types (휴강 slow / 자유시간 nuke / 용돈인상 heal) with same effects",
+      set(krole_spec.keys()) == {"slow", "nuke", "heal"} and krole_spec["slow"].get("word") == "휴강" and krole_spec["slow"].get("icon") == "❄"
+      and krole_spec["slow"].get("durationMs") == 5000 and krole_spec["slow"].get("speedFactor") == 0.35
+      and krole_spec["nuke"].get("word") == "자유시간" and krole_spec["nuke"].get("stressPerWord") == 5
+      and krole_spec["heal"].get("word") == "용돈인상" and krole_spec["heal"].get("heal") == 1 and krole_spec["heal"].get("stressDrop") == 15,
+      str(krole_spec))
+check("003-4 stress: kid bosses 4~5 (시험기간/성적표발표/방학숙제폭탄/학부모상담/휴대폰압수)",
+      kid_role.get("bosses") == ["시험기간", "성적표발표", "방학숙제폭탄", "학부모상담", "휴대폰압수"], str(kid_role.get("bosses")))
+check("003-4 stress: kid quips 12+ entries incl. requested examples + fallback pool",
+      isinstance(kid_role.get("quips"), dict) and len(kid_role.get("quips", {})) >= 12
+      and kid_role["quips"].get("방치워라") == "방금 잡았는데…" and kid_role["quips"].get("딱한판만") == "딱 한 판만요 진짜…"
+      and "나도 사정이 있다고요!" in kid_role.get("quipFallback", []), str(len(kid_role.get("quips", {}))))
+check("003-4 stress: kid UI texts (title/badge/status/clear/over) present and distinct from dad",
+      all(kid_role.get(k) for k in ["badge", "statusText", "introTitle", "introDesc", "clearedTitle", "overTitle"])
+      and "자녀" in kid_role.get("introTitle", "") and "휴강" in kid_role.get("introDesc", "")
+      and kid_role.get("clearedTitle") != roles.get("dad", {}).get("clearedTitle") and kid_role.get("overTitle") != roles.get("dad", {}).get("overTitle"))
+check("003-4 stress: shared fever config stays at top-level", (SW4.get("fever") or {}).get("threshold") == 5 and (SW4.get("fever") or {}).get("multiplier") == 3)
+
+# ---------- 003-4: settings.mentalRole (default dad / kid persist / invalid fallback) ----------
+ctx.eval("localStorage.clear();")
+check("storage: default mentalRole is dad", ctx.eval("loadSettings().mentalRole") == "dad", str(ctx.eval("loadSettings().mentalRole")))
+ctx.eval("saveSettings({mentalRole: 'kid'});")
+check("storage: mentalRole kid saved + reloaded", ctx.eval("loadSettings().mentalRole") == "kid" and json.loads(ctx.eval("localStorage.getItem('jpt.settings')"))["mentalRole"] == "kid")
+ctx.eval("localStorage.setItem('jpt.settings', JSON.stringify({mentalRole: 'alien'}));")
+check("storage: unknown mentalRole falls back to dad", ctx.eval("loadSettings().mentalRole") == "dad", str(ctx.eval("loadSettings().mentalRole")))
+ctx.eval("localStorage.clear();")
+
 # ---------- 003-3: new key sounds (bogeul/ppyong/tongtong/ttalkkak) ----------
 NEW_SOUNDS = ["bogeul", "ppyong", "tongtong", "ttalkkak"]
 check("sound: SOUND_MODES has 8 modes incl. 4 new", json.loads(ctx.eval("JSON.stringify(SOUND_MODES)")) == ["off", "thock", "clicky", "typewriter"] + NEW_SOUNDS)

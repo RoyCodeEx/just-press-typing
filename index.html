@@ -195,7 +195,18 @@
       </div>
 
       <!-- 🛡️ 멘탈 방어전 -->
-      <div class="mental-panel" id="mentalPanel" hidden>
+      <div class="mental-panel" id="mentalPanel" data-md-role="dad" hidden>
+        <!-- 역할 선택 (003-4): 40대 가장 / 자녀 — 고른 역할에 맞는 스트레스 단어·보스·아이템·속마음·문구가 바뀐다 -->
+        <div class="md-role-bar">
+          <div class="md-role-switch" id="mdRoleSwitch" role="group" aria-label="멘탈 방어전 역할 선택">
+            <span class="pref-label">역할</span>
+            <button class="pill-btn md-role-btn" type="button" data-role="dad" aria-pressed="true" aria-label="40대 가장 모드">👨 40대 가장</button>
+            <button class="pill-btn md-role-btn" type="button" data-role="kid" aria-pressed="false" aria-label="자녀 모드">🎒 자녀</button>
+          </div>
+          <div class="md-role-badge" id="mdRoleBadge" aria-live="polite">👨 40대 가장 모드</div>
+        </div>
+        <p class="md-role-status" id="mdRoleStatus" role="status" aria-live="polite">오늘도 버틴다, 40대 가장!</p>
+
         <div class="mental-hud">
           <div class="md-stat">
             <div class="k">스트레스 지수</div>

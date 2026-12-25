@@ -400,7 +400,7 @@ export function createMentalDefense(options) {
     wrap.classList.toggle("slow-mo", running && slowRemainingMs > 0);
   }
 
-  /** FEVER 배지 · 타이머 바, 칼퇴 슬로우 카운트다운 배지 갱신 */
+  /** FEVER 배지 · 타이머 바, 슬로우(칼퇴/휴강) 카운트다운 배지 갱신 */
   function updateFxHud() {
     const fc = feverCfg();
     const feverOn = state === "running" && feverRemainingMs > 0;
@@ -412,8 +412,12 @@ export function createMentalDefense(options) {
     if (els.slowBadge) {
       els.slowBadge.hidden = !slowOn;
       if (slowOn) {
+        // 003-4: 역할별 슬로우 아이템 이름을 그대로 쓴다 (40대 가장 = 칼퇴 슬로우 / 자녀 = 휴강 슬로우)
+        const slowDef = specialDefFor("slow");
+        const slowIcon = (slowDef && slowDef.icon) || "❄";
+        const slowLabel = (slowDef && slowDef.label) || "칼퇴 슬로우";
         const tenths = Math.ceil(slowRemainingMs / 100) / 10;
-        const txt = "❄ 칼퇴 슬로우 " + tenths.toFixed(1) + "s";
+        const txt = slowIcon + " " + slowLabel + " " + tenths.toFixed(1) + "s";
         if (els.slowBadge.textContent !== txt) els.slowBadge.textContent = txt;
       }
     }

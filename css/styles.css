@@ -765,6 +765,82 @@ html[data-theme="light"] .ad-slot.has-banner .ad-banner-light { display: block; 
   gap: 12px;
 }
 
+/* 003-4 역할 선택 (40대 가장 / 자녀) */
+.md-role-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.md-role-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.md-role-btn { font-weight: 700; }
+.md-role-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 800;
+}
+.md-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.md-role-status {
+  margin: -4px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* 자녀 모드: 은은한 민트/티일 톤 — 테마 토큰 위에 멘탈 패널 안에서만 강조색을 덮어쓴다 */
+.mental-panel[data-md-role="kid"] {
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.16);
+  --hot: #38bdf8;
+  --gold: #5eead4;
+}
+html[data-theme="light"] .mental-panel[data-md-role="kid"] {
+  --accent: #0d9488;
+  --accent-soft: rgba(13, 148, 136, 0.12);
+  --hot: #0284c7;
+  --gold: #0f766e;
+}
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .mental-panel[data-md-role="kid"] {
+    --accent: #0d9488;
+    --accent-soft: rgba(13, 148, 136, 0.12);
+    --hot: #0284c7;
+    --gold: #0f766e;
+  }
+}
+.mental-panel[data-md-role="kid"] .md-canvas-wrap {
+  border-color: rgba(45, 212, 191, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.10), 0 0 20px rgba(45, 212, 191, 0.10);
+}
+html[data-theme="light"] .mental-panel[data-md-role="kid"] .md-canvas-wrap {
+  border-color: rgba(13, 148, 136, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(13, 148, 136, 0.08);
+}
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .mental-panel[data-md-role="kid"] .md-canvas-wrap {
+    border-color: rgba(13, 148, 136, 0.45);
+    box-shadow: inset 0 0 0 1px rgba(13, 148, 136, 0.08);
+  }
+}
+
 .mental-hud {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

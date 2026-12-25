@@ -1,6 +1,6 @@
 # 일단 눌러보는 타자 — v1 SPEC
 
-- 정리일: 2026-12-25 (003-3 반영: 배너·타건음 4종·단문 덱 분할·공유/OG·테스트 포함)
+- 정리일: 2026-12-25 (003-3 반영: 배너·타건음 4종·단문 덱 분할·공유/OG·테스트 포함 · 003-4 반영: 아이 잔소리 타파 덱·멘탈 방어전 역할 분리)
 - 상태: v1 구현 완료 (정적 웹 · 빌드 없음)
 - 문서 목적: 구현된 v1 의 동작 규칙과 데이터·저장 스키마·디자인 토큰을 한 곳에 고정한다.
 
@@ -24,10 +24,10 @@
 
 | 모드 | 내부 mode | deckId | 내용 |
 | --- | --- | --- | --- |
-| 🔤 낱말 연습 (기본 탭) | `word` | `home` · `work` · `market` · `school` (+ `custom-word`) | 주제별 낱말 묶음 |
-| 💬 단문 연습 | `short` | `dad-daily-<slug>` (카테고리 분할) · `dad-daily` (기존 전체 15문장, 호환용) (+ 커스텀 시 `custom-short`) | 40대 일상·자조 유머 한 줄 15문장을 카테고리별 2~5문장 덱으로 분할, 판마다 셔플 |
+| 🔤 낱말 연습 (기본 탭) | `word` | `home` · `work` · `market` · `school` · `kid-nagging` (+ `custom-word`) | 주제별 낱말 묶음 (003-4 `kid-nagging` 24낱말 추가) |
+| 💬 단문 연습 | `short` | `dad-daily-<slug>` (카테고리 분할) · `dad-daily` (기존 전체 15문장, 호환용) · `kid-nagging-<slug>` (아이 잔소리 타파 분할 3종) · `kid-nagging` (아이 전체 15문장) (+ 커스텀 시 `custom-short`) | 40대 일상·자조 유머 15문장 + 003-4 아이 입장 잔소리 타파 15문장을 카테고리별 5문장 덱으로 분할, 판마다 셔플 |
 | 📜 장문 연습 | `long` | `anthem-kr` · `seosi` · `azalea` · `green-grapes` · `dad-essay-01` | 저작권 안전 고전/공유저작물 + 자체 수필 |
-| 🛡️ 멘탈 방어전 | `mental` | `stress-defense` (+ 커스텀 멘탈 단어 포함 풀) | 떨어지는 스트레스 단어 격파 게임 |
+| 🛡️ 멘탈 방어전 | `mental` | `stress-defense` (40대 가장, 기본) · `stress-defense-kid` (자녀, 003-4) (+ 커스텀 멘탈 단어 포함 풀) | 역할 선택(`[👨 40대 가장]` / `[🎒 자녀]`) 후 떨어지는 스트레스 단어 격파 게임 |
 
 - **탭 순서**: `낱말 연습` → `단문 연습` → `장문 연습` → `🛡️ 멘탈 방어전` (각 탭에 맞는 아이콘 `🔤` `💬` `📜` `🛡️` + `aria-label`, 초기 로드 시 낱말 연습이 활성).
 - **`deckId` 통일**: `sentences.json` · `words.json` · `longTexts.json` · `stressWords.json` 모두 `deckId` 를 가지며, 기록은 `(mode, deckId)` 단위로 집계한다.
@@ -37,6 +37,7 @@
 - **카테고리별 분할 덱 (003-3)**: `data/sentences.json` 의 `categories [{ slug, category, title }]` 를 기준으로 15문장을 6개 덱으로 나눈다(육아 2 · 회사 3 · 가계 2 · 집안일 2 · 건강 2 · 일상 4). 새 **`deckId` 규칙은 `dad-daily-<slug>`** — `dad-daily-parenting` · `dad-daily-work` · `dad-daily-money` · `dad-daily-chores` · `dad-daily-health` · `dad-daily-daily`. 기본 단문 덱은 목록 첫 번째(`dad-daily-parenting`).
 - **판마다 셔플**: `loadShortDeck()` 이 덱의 문장 순서를 Fisher–Yates 로 섞어 고정 순서 암기를 막는다(분할 덱·전체 덱·커스텀 덱 모두). 분할 덱은 최대 4문장이라 한 판이 가볍고 바로 결과 카드에 도달한다.
 - **기존 기록 호환**: 과거에 저장된 `deckId: "dad-daily"` 기록과 충돌하지 않도록 전체 15문장 덱은 `deckId: "dad-daily"` 그대로, 제목 `40대 일상 단문 · 전체 15문장` 으로 덱 목록 **맨 뒤**에 유지한다. 과거 기록은 그대로 `getRecordsFor("short", "dad-daily")` / `getSummary("short", "dad-daily")` 로 조회·표시되며, 새 분할 덱 기록은 각자의 `dad-daily-<slug>` 로 저장된다.
+- **아이 입장 단문 (003-4)**: `data/sentences.json` 의 `additionalDecks[0]`(`deckId: kid-nagging`, 15문장, 카테고리별 5문장)을 같은 규칙으로 분할합니다 — `kid-nagging-counter`(잔소리 반격) · `kid-nagging-school`(학교·학원) · `kid-nagging-vacation`(방학·일상) · 전체 `kid-nagging`(15문장). 덱 목록 순서는 아빠 분할 6 → 아이 분할 3 → (커스텀) → `kid-nagging` → `dad-daily`(맨 뒤)이며, 아이 덱 기록은 `kid-nagging*` 으로 저장되어 `dad-daily*` 기록과 충돌하지 않습니다.
 - 덱의 문장 전체를 한 판으로 이어서 연습한다. 진행 칩·힌트에 `문장 3 / 3` 처럼 현재 위치를 보여 준다. `다음 문장` 건너뛰기 / `다시 도전` / 드롭다운으로 덱 변경(카테고리 단문 6종 + 전체 15문장 + `내 커스텀 단문`).
 - 문장을 끝까지 입력해 완료(ready) 상태가 되면, `Space` 또는 `Enter` 로 다음 문장으로 넘어간다. **오타가 남았거나 일부만 입력한 상태에서도** 1글자 이상 쳤다면 `Enter`(언제든) · `Space`(문장 끝까지 친 뒤 또는 완료 상태)로 다음 문장으로 넘어갈 수 있고, 틀린 글자와 건너뛴 남은 글자는 오타 수에 반영되어 정확도가 내려간다. **마지막 문장에서 `Space`/`Enter` 를 누르면** 맑은 완료 알림음('띵')과 함께 결과 카드가 나타난다(문장 1개마다 결과 카드가 먼저 뜨지 않는다). 결과 카드에서는 `Enter` 또는 다음 덱 버튼으로 다음 단문 덱을 이어서 시작한다 — 단문 덱이 1개뿐일 때(커스텀·분할 덱이 없고 전체 덱만 있는 상태) 버튼이 `단문 덱 다시 하기`, 안내가 `Enter로 같은 단문 덱(40대 일상 단문)을 처음부터 다시 시작해요 · 지금은 단문 덱이 이 1개뿐이에요.` 로 표시된다.
 - **인라인 표시**: 별도 입력창 상자(`.type-input-bar`) 없이 `#typingTarget` 박스 안에서 정타(밝음)·오타(빨강 + 물결 밑줄 + 옅은 배경)·조합 중(파랑)·대기(흐림)와 캐럿가 그려지고, 완료 시 타깃 박스가 초록빛으로 맥박친다. 완료 안내는 아래 힌트 줄이 담당하며 타깃 문자열 안에 배지를 넣지 않는다(중앙 정렬 밀림 방지).
@@ -64,6 +65,11 @@
   - 돈·고지서: 카드값 · 대출이자 · 관리비 · 공과금 · 자동차세 · 할부 · 갱신 · 물가상승
   - 집·일상: 분리수거 · 층간소음 · 설거지 · 허리통증 · 흰머리 · 택배분실 · 배터리1%
   - 가족·육아: 시험기간 · 학부모상담 · 학원비 · 준비물 · 말대꾸
+
+- **역할 선택 (003-4)**: 멘탈 방어전 패널 맨 위 `역할` 스위치 `[👨 40대 가장]` / `[🎒 자녀]`(`#mdRoleSwitch`, `.md-role-btn`, `aria-pressed`), 현재 역할 배지(`#mdRoleBadge`), 상태 문구(`#mdRoleStatus`), 컨테이너 `#mentalPanel[data-md-role="dad"|"kid"]`. 기본값은 `dad`(기존 호환), 선택은 `settings.mentalRole` 에 저장합니다. 진행 중 역할을 바꾸면 그 판은 멈추고 새 역할의 인트로 오버레이로 돌아갑니다.
+  - **40대 가장 (`dad`, `deckId: stress-defense`)**: 최상위 4개 카테고리(31단어) · 아이템 `칼퇴`(slow)·`연차`(nuke)·`보너스`(heal) · 보스 `연말정산`·`전사장애`·`총체적난국`·`감사실사`·`긴급패치` · 40대 속마음 팝업 · 기본 앰버/골드 톤.
+  - **자녀 (`kid`, `deckId: stress-defense-kid`)**: `roles.kid` 의 4개 카테고리(잔소리·학교·학원·속마음 반격·집·방학, 40단어) · 아이템 `휴강`(slow, ❄ 휴강 슬로우 5.0s)·`자유시간`(nuke)·`용돈인상`(heal, 목숨+1·-15%p) · 보스 `시험기간`·`성적표발표`·`방학숙제폭탄`·`학부모상담`·`휴대폰압수` · 자녀 속마음 팝업(`quips` 28 · `bossQuips` 5 · `quipFallback` 8) · 인트로/클리어/종료 문구(`introTitle`·`introDesc`·`clearedTitle`·`overTitle`) · 은은한 민트/티일 강조색(`.mental-panel[data-md-role="kid"]` 에서 `--accent`·`--accent-soft`·`--hot`·`--gold` 와 캔버스 테두리만 덮어씀, 라이트/다크 테마·배너 2종 유지).
+  - 두 역할 모두 `fever` 규칙과 20개 격파·목숨 3·레벨/점수 규칙은 동일하게 공유합니다. 커스텀 멘탈 단어는 어느 역할의 풀에도 함께 붙습니다.
 - **규칙(구현 수치)**
   - 스트레스 지수: 100% 시작. 단어 격파 시 −5%p, 단어를 바닥에 떨어뜨리면 +4%p (최대 100%). **20개를 격파해 0% 가 되면 클리어** → *"오늘 하루, 잘 버텼다!"*
   - 목숨: 3개(♥♥♥). 단어가 바닥에 닿으면 −1, 0이면 종료 *"오늘은 여기까지…"*.
@@ -86,7 +92,7 @@
 ### 3-5. 🛡️ 멘탈 방어전 업그레이드 5종
 
 **(1) 특수 아이템 단어 (역전 쾌감)**
-- `data/stressWords.json` 의 `specials` 정의. 일반 격파 4번(`SPECIAL_KILL_CADENCE`)마다 다음 생성이 특수 아이템으로 바뀌며 **화면에 하나만**, **보스와 겹치지 않게** 생성된다(순서는 `칼퇴` → `연차` → `보너스` 순환, 한 판이 새로 시작되면 다시 `칼퇴`부터).
+- `data/stressWords.json` 의 `specials` 정의(역할별로 `roles.kid.specials` 가 덮어씀). 일반 격파 4번(`SPECIAL_KILL_CADENCE`)마다 다음 생성이 특수 아이템으로 바뀌며 **화면에 하나만**, **보스와 겹치지 않게** 생성된다(순서는 40대 가장 `칼퇴` → `연차` → `보너스` / 자녀 `휴강` → `자유시간` → `용돈인상` 순환, 한 판이 새로 시작되면 다시 첫 아이템부터).
 - 글램 골드/에메랄드 글로우 + 아이콘 태그(`❄` `💥` `💚`)로 표시. 락온 → **`Enter`/`Space` 명시 제출** 규칙과 IME 꼬리 억제는 일반 단어와 동일.
 - **`칼퇴`(slow)**: 모든 낙하 단어를 **35% 속도(`speedFactor 0.35`)로 5초(`durationMs 5000`)** 느리게 한다. 캔버스에 찬 청록 틴트, `❄ 칼퇴 슬로우 5.0s` 카운트다운 배지(`#mdSlowBadge`), 래퍼 `.slow-mo`.
 - **`연차`(nuke)**: 화면에 떠 있는 **모든 일반 스트레스 단어를 동시에 소거**(단어당 스트레스 -5%p, 0%에서 깔끔히 완료). 소거된 단어마다 70ms 시차로 파편이 연쇄 폭발(`pendingBursts`), 이중 충격파 링, 콤보·격파 수·점수 가산(콤보 가산으로 FEVER 가 연장될 수 있음).
@@ -322,9 +328,9 @@ just-press-typing/
 │   └── og-image-1200x630.png              # OG/Twitter 공유 이미지
 ├── css/styles.css
 ├── data/
-│   ├── sentences.json      # 카테고리 분할 메타(categories · splitRule) + 15문장
-│   ├── words.json
-│   ├── stressWords.json
+│   ├── sentences.json      # 카테고리 분할 메타(categories · splitRule) + 15문장 + additionalDecks(kid-nagging 15문장)
+│   ├── words.json          # home / work / market / school / kid-nagging
+│   ├── stressWords.json    # 최상위 = 40대 가장(dad), roles.kid = 자녀
 │   └── longTexts.json
 ├── tests/
 │   ├── test_logic.py       # 로직 테스트 (quickjs)
@@ -386,5 +392,6 @@ just-press-typing/
 - [x] 멘탈 방어전 IME 꼬리 검증 — `준비물`(마지막 음절 `물` 조합 중) + `Enter`/`Space` 제출 → 잔여 `compositionend("물")`·`input("물")` 후에도 입력창·내부 상태 `""`(빈 문자열), 오타 수 증가 없음, 이후 새 조합 정상 동작
 - [x] 멘탈 방어전 업그레이드 5종 검증 — 특수 아이템(`칼퇴` 슬로우 5000ms·×0.35·배지/만료 / `연차` 전원 동시 소거·단어당 -5%p·시차 파편·콤보 가산 / `보너스` 목숨 2→3·상한 3·-15%p), 보스(HP 2~3 · 제출당 1 HP · IME 잔여음 억제 · 최후의 한 방 -12%p·보너스 점수·이중 링·파편 72+), 속마음 팝업(단어별 문구·fallback·1.2초 자동 소멸), FEVER(5콤보 발동·×3 점수·파편 2배·6초 만료·재진입), 위기 연출(목숨 1 하트비트·`.low-life`, 하단 22% `danger` 플래그·`DANGER` 태그)
 - [x] 앱 흐름 스모크 검증 — 탭 순서·아이콘·기본 탭(낱말), 초기화, 단문 덱 전체(15/15) 완주·진행 칩·마지막 완료음·결과 카드·기록 복사·결과 카드 `Enter` 다음 덱, 오타·Backspace, 건너뛰기, 낱말(집안일 10개 전부 완료→결과 카드, `Space`/`Enter` 번갈아 진행음, 잔여 공백 무해, 결과 `Enter` 다음 덱), 장문(`Space` 진행음·`preventDefault`·공백 미삽입·마지막 완료음), `알림장` 중복 없음, 커스텀 덱 추가/반려/내보내기, 테마·HUD·사운드·키보드 테마·한/영 토글, 멘탈 방어전 락온→Enter/Space 격파·클리어·게임 오버, 가상 키보드 토글
+- [x] **003-4** — `kid-nagging` 낱말 24개(요청 16단어 포함) · `kid-nagging-counter/school/vacation` 각 5문장 + 전체 15문장(요청 8문장 포함, 12~15문장) · 멘탈 방어전 역할 분리(`dad` 기본값 호환 · `kid` 40단어·보스 5·아이템 3·팝업·문구·색감, `settings.mentalRole` 저장, 자녀 `deckId: stress-defense-kid`, 진행 중 역할 전환 시 인트로 복귀) — `test_logic.py` 194 · `test_app.py` 440 전부 통과
 - [x] 모바일 반응형 — 360~390px 좁은 화면 타격 조정, `.wrap`·`body`·`.toast` `env(safe-area-inset-bottom)`
 - [ ] 실제 브라우저(Chrome/모바일 Safari) 에서의 한글 IME 조합·레이아웃 육안 확인 — 배포 후 확인 항목

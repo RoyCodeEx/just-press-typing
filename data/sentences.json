@@ -30,5 +30,39 @@
     { "id": "dad-13", "category": "회사", "text": "커피 한 잔의 온도가 오늘 하루의 기분을 결정한다." },
     { "id": "dad-14", "category": "건강", "text": "운동은 내일부터 하기로 하고 오늘은 계획만 세운다." },
     { "id": "dad-15", "category": "집안일", "text": "설거지를 미루면 싱크대가 내 어깨를 내려다본다." }
+  ],
+  "additionalDecks": [
+    {
+      "deckId": "kid-nagging",
+      "title": "아이 잔소리 타파 단문",
+      "emoji": "🙉",
+      "description": "아이 입장에서 잔소리 스트레스를 유쾌하게 풀어 보는 한 줄 — 공감형·유쾌한 반격형, 부모님도 웃을 수 있는 수위.",
+      "splitRule": {
+        "deckIdPattern": "kid-nagging-<slug>",
+        "note": "003-4: 아이 입장 단문도 카테고리별 덱(deckId = kid-nagging-<slug>)으로 나눠 판마다 셔플한다. 전체 15문장 덱(deckId = kid-nagging)은 덱 목록의 레거시 dad-daily 앞에 둔다."
+      },
+      "categories": [
+        { "slug": "counter", "category": "잔소리 반격", "title": "잔소리 반격 단문" },
+        { "slug": "school", "category": "학교·학원", "title": "학교·학원 단문" },
+        { "slug": "vacation", "category": "방학·일상", "title": "방학·일상 단문" }
+      ],
+      "items": [
+        { "id": "kid-01", "category": "잔소리 반격", "text": "엄마, 방금 치우려고 일어났어요." },
+        { "id": "kid-02", "category": "잔소리 반격", "text": "게임 한 판만 딱 더 하고 끌게요!" },
+        { "id": "kid-03", "category": "잔소리 반격", "text": "오 분만 더 있다가 씻으면 안 돼요?" },
+        { "id": "kid-04", "category": "잔소리 반격", "text": "알겠어요, 알겠다고요, 진짜 알겠어요!" },
+        { "id": "kid-05", "category": "잔소리 반격", "text": "제 방은 제 방식대로 정리가 된 거예요." },
+        { "id": "kid-06", "category": "학교·학원", "text": "숙제 하려고 연필 딱 잡았거든요?" },
+        { "id": "kid-07", "category": "학교·학원", "text": "학원 가기 전에 숨 좀 돌리고 싶어요." },
+        { "id": "kid-08", "category": "학교·학원", "text": "숙제했니, 그 말은 오늘만 세 번 들었어요!" },
+        { "id": "kid-09", "category": "학교·학원", "text": "엄마도 어릴 땐 학원 숙제 싫으셨잖아요." },
+        { "id": "kid-10", "category": "학교·학원", "text": "내일 준비물은 제가 알아서 챙겨 놨어요." },
+        { "id": "kid-11", "category": "방학·일상", "text": "방학인데 왜 평일보다 더 바쁜 거죠?" },
+        { "id": "kid-12", "category": "방학·일상", "text": "방학 숙제는 계획표대로 조금씩 하고 있어요." },
+        { "id": "kid-13", "category": "방학·일상", "text": "양치할 시간은 제가 알아서 챙길게요." },
+        { "id": "kid-14", "category": "방학·일상", "text": "휴대폰은 지금 충전 중이라 못 놓는 거예요." },
+        { "id": "kid-15", "category": "방학·일상", "text": "엄마, 오늘은 제가 먼저 일어났어요!" }
+      ]
+    }
   ]
 }
