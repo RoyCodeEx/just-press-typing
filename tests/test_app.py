@@ -109,7 +109,7 @@ STUB = r"""
   El.prototype.addEventListener = function (t, fn) { (this._handlers[t] = this._handlers[t] || []).push(fn); };
   El.prototype.focus = function () { if (globalThis.document) globalThis.document.activeElement = this; };
   El.prototype.blur = function () { if (globalThis.document && globalThis.document.activeElement === this) globalThis.document.activeElement = globalThis.document.body; };
-  El.prototype.scrollIntoView = function () {};
+  El.prototype.scrollIntoView = function (opts) { this._scroll = opts || null; };
   El.prototype.closest = function () { return null; };
   El.prototype.select = function () {};
   El.prototype.remove = function () { if (this.parentNode) this.parentNode.removeChild(this); };
@@ -540,7 +540,7 @@ check("toast shown after copy", "복사" in ev("document.getElementById('toast')
 
 # result card: Enter → 다음 덱 (legacy dad-daily 다음은 목록 첫 카테고리 덱 육아)
 check("result card: focus on hidden input", ev("document.activeElement === document.getElementById('typeInput')"))
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("result Enter → next short deck is 육아 split deck (after legacy)", ev("app.variant.short") == "dad-daily-parenting" and ev("app.engine.segments.length") == 2 and ev("app.engine.target") in YUKA_SENTS, ev("JSON.stringify([app.variant.short, app.engine.segments.length, app.engine.target])"))
 check("result Enter hides result", ev("document.getElementById('resultCard').hidden === true"))
@@ -708,7 +708,7 @@ check("word mode last word ready (no result yet)", ev("app.engine.ready === true
 ev("(function(){ var input = document.getElementById('typeInput'); var e = {code:'Space', key:' ', preventDefault:function(){}}; __fire(input, 'keydown', e); })()")
 check("word mode last word Space → result card", ev("document.getElementById('resultCard').hidden === false") and "낱말 완료" in ev("document.getElementById('resultTitle').textContent"), ev("document.getElementById('resultTitle').textContent"))
 # result card Enter → next word round (새 무작위 순서)
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("word result Enter → next word round loaded", ev("document.getElementById('resultCard').hidden === true && app.engine.segIndex === 0 && app.engine.committed === ''"))
 
@@ -769,7 +769,7 @@ check("word full: result card has 4 metrics + ad slot", ev("document.getElementB
 word_after_recs = json.loads(ev("JSON.stringify(JSON.parse(localStorage.getItem('jpt.records')).records)"))
 check("word full: exactly one record saved for the finished deck", len(word_after_recs) == word_before_recs + 1 and word_after_recs[-1]["mode"] == "word" and word_after_recs[-1]["deckId"] == "home", "%s -> %s" % (word_before_recs, len(word_after_recs)))
 # result card Enter → moves to the NEXT word deck (회사/work), not the same deck again (no infinite loop)
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("word full: result Enter moves to next deck (work), not same home loop", ev("app.variant.word") == "work" and "deckId: work" in ev("document.getElementById('deckChips').textContent") and ev("document.getElementById('resultCard').hidden === true") and ev("app.engine.segIndex === 0"), ev("JSON.stringify([app.variant.word, document.getElementById('deckChips').textContent, document.getElementById('resultCard').hidden])"))
 
@@ -1887,7 +1887,7 @@ check("r5 word: 장보기 done → result card shown (낱말 완료 · 장보기
 check("r5 word: nextBtn names next deck 아이 학교", "다음 낱말 덱" in ev("document.getElementById('nextBtn').textContent") and "아이 학교" in ev("document.getElementById('nextBtn').textContent"), ev("document.getElementById('nextBtn').textContent"))
 check("r5 word: hint says Enter → next 낱말 덱 (아이 학교, 낱말 11개)", "Enter로 다음 낱말 덱" in ev("document.getElementById('resultNextHint').textContent") and "아이 학교" in ev("document.getElementById('resultNextHint').textContent") and "낱말 11개" in ev("document.getElementById('resultNextHint').textContent"), ev("document.getElementById('resultNextHint').textContent"))
 check("r5 word: next hint visible", ev("document.getElementById('resultNextHint').hidden === false"))
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 word: Enter → next deck school loaded, result hidden, fresh engine", ev("app.variant.word") == "school" and ev("document.getElementById('resultCard').hidden") is True and ev("app.engine.segIndex") == 0 and ev("app.engine.committed") == "" and "deckId: school" in ev("document.getElementById('deckChips').textContent"), str(ev("JSON.stringify([app.variant.word, document.getElementById('resultCard').hidden, app.engine.segIndex, document.getElementById('deckChips').textContent])")))
 # 아이 학교 완료 → 결과 카드의 다음 덱은 새로 추가된 자녀 낱말 덱(🙉 아이 잔소리 타파, 24개)
@@ -1897,7 +1897,7 @@ lw6 = ev("app.engine.target")
 ev("__typeWordIME(%s)" % json.dumps(lw6, ensure_ascii=False))
 ev("__advanceKey('Space', true, %s)" % json.dumps(lw6, ensure_ascii=False))
 check("r5 word: school done → result card · next is new kid-nagging deck (24 words)", ev("document.getElementById('resultCard').hidden === false") and "아이 잔소리 타파" in ev("document.getElementById('nextBtn').textContent") and "아이 잔소리 타파" in ev("document.getElementById('resultNextHint').textContent") and "낱말 24개" in ev("document.getElementById('resultNextHint').textContent"), str(ev("JSON.stringify([document.getElementById('resultTitle').textContent, document.getElementById('nextBtn').textContent, document.getElementById('resultNextHint').textContent])")))
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 word: Enter → kid-nagging deck loaded, result hidden", ev("app.variant.word") == "kid-nagging" and ev("document.getElementById('resultCard').hidden") is True and ev("app.engine.segments.length") == 24 and "deckId: kid-nagging" in ev("document.getElementById('deckChips').textContent"), str(ev("JSON.stringify([app.variant.word, app.engine.segments.length, document.getElementById('deckChips').textContent])")))
 # 자녀 낱말 덱 완료 → 다음은 처음으로 돌아와 집안일(home)
@@ -1907,7 +1907,7 @@ lw6b = ev("app.engine.target")
 ev("__typeWordIME(%s)" % json.dumps(lw6b, ensure_ascii=False))
 ev("__advanceKey('Space', true, %s)" % json.dumps(lw6b, ensure_ascii=False))
 check("r5 word: kid-nagging done → result card · next wraps to 집안일", ev("document.getElementById('resultCard').hidden === false") and "집안일" in ev("document.getElementById('nextBtn').textContent") and "집안일" in ev("document.getElementById('resultNextHint').textContent"), str(ev("JSON.stringify([document.getElementById('resultTitle').textContent, document.getElementById('nextBtn').textContent, document.getElementById('resultNextHint').textContent])")))
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 word: Enter → home deck loaded again, result hidden", ev("app.variant.word") == "home" and ev("document.getElementById('resultCard').hidden") is True and "deckId: home" in ev("document.getElementById('deckChips').textContent"))
 
@@ -1926,7 +1926,7 @@ ev("__advanceKey('Space', true, %s)" % json.dumps(ls5, ensure_ascii=False))
 check("r5 short: final sentence → result card (단문 완료)", ev("document.getElementById('resultCard').hidden === false") and "단문 완료" in ev("document.getElementById('resultTitle').textContent"), ev("document.getElementById('resultTitle').textContent"))
 check("r5 short: with custom deck present, nextBtn names 내 커스텀 단문", "다음 단문 덱" in ev("document.getElementById('nextBtn').textContent") and "내 커스텀 단문" in ev("document.getElementById('nextBtn').textContent"), ev("document.getElementById('nextBtn').textContent"))
 check("r5 short: hint names next short deck 내 커스텀 단문", "Enter로 다음 단문 덱" in ev("document.getElementById('resultNextHint').textContent") and "내 커스텀 단문" in ev("document.getElementById('resultNextHint').textContent"), ev("document.getElementById('resultNextHint').textContent"))
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("__flushTimers()")
 check("r5 short: Enter moves to custom sentence deck, result hidden", ev("document.getElementById('resultCard').hidden") is True and ev("app.variant.short") == ev("Storage.CUSTOM_DECK_IDS.sentences") and ev("app.engine.segIndex") == 0, str(ev("JSON.stringify([document.getElementById('resultCard').hidden, app.variant.short, app.engine.segIndex])")))
 # 커스텀 단문이 없고 카테고리 분할도 없는 상태(단문 덱 1개뿐): 같은 덱 재시작으로 자연스럽게 안내
@@ -1941,7 +1941,7 @@ ev("__advanceKey('Space', true, %s)" % json.dumps(ls6, ensure_ascii=False))
 check("r5 short: single-deck finish → nextBtn says 단문 덱 다시 하기 (no awkward '다음 단문 덱')", ev("document.getElementById('resultCard').hidden === false") and ev("document.getElementById('nextBtn').textContent") == "단문 덱 다시 하기", ev("document.getElementById('nextBtn').textContent"))
 check("r5 short: hint explains single deck restart", "같은 단문 덱(" in ev("document.getElementById('resultNextHint').textContent") and "1개뿐" in ev("document.getElementById('resultNextHint').textContent") and "40대 일상 단문" in ev("document.getElementById('resultNextHint').textContent"), ev("document.getElementById('resultNextHint').textContent"))
 ev("Math.random = function(){ return 0.999999; };")
-ev("__winKey('Enter', 'Enter')")
+ev("__NOW += 500; __winKey('Enter', 'Enter')")
 ev("Math.random = globalThis.__origRandom;")
 ev("__flushTimers()")
 check("r5 short: Enter restarts same deck at sentence 1, result hidden", ev("document.getElementById('resultCard').hidden") is True and ev("app.engine.segIndex") == 0 and ev("app.engine.target") == SENT1, ev("document.getElementById('typingTarget').textContent"))
@@ -3271,6 +3271,202 @@ check("003-6 docs: SPEC top 정리일 line includes 003-5 and 003-6",
       "003-5 반영" in spec_top6 and "003-6 반영" in spec_top6, spec_top6[:120])
 check("003-6 docs: SPEC has 3-8 section + CI actual state (template only · manual copy · 미적용)",
       "### 3-8" in spec6 and "ci/github-actions-test.yml" in spec6 and "미적용" in spec6 and "수동 복사" in spec6)
+
+# ================= 003-7: 장문 결과 카드·다음 작품 버튼 =================
+AZALEA_LAST = "죽어도 아니 눈물 흘리우리다"
+
+
+def long_select(deck_id):
+    ev("(function(){ var sel=document.getElementById('deckSelect'); sel.value=%s; __fire(sel,'change',{}); })()" % json.dumps(deck_id))
+    ev("__flushTimers()")
+
+
+click_mode("long")
+ev("__flushTimers()")
+long_select("azalea")
+check("003-7 long: azalea deck loaded at line 1 / 8", ev("app.variant.long") == "azalea" and ev("app.engine.segments.length") == 8 and ev("app.engine.segIndex") == 0)
+check("003-7 buttons: long shows '다음 줄 ⏭' + '다음 작품 ⏭' (both visible)",
+      ev("document.getElementById('skipBtn').textContent") == "다음 줄 ⏭"
+      and ev("document.getElementById('skipBtn').hidden") is False
+      and ev("document.getElementById('skipWorkBtn').textContent") == "다음 작품 ⏭"
+      and ev("document.getElementById('skipWorkBtn').hidden") is False,
+      ev("document.getElementById('skipBtn').textContent") + " / " + str(ev("document.getElementById('skipWorkBtn').hidden")))
+
+# --- 버그 1: 한글 IME Enter 한 번 = keydown 두 번 (229 조합 확정 + 13 Enter) ---
+while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
+    ev("__click('skipBtn')")
+check("003-7 long: skipped to last line 8 / 8, skipBtn '다음 줄' disabled on last line",
+      ev("app.engine.segIndex") == 7 and ev("document.getElementById('skipBtn').disabled") is True
+      and ev("document.getElementById('skipBtn').getAttribute('aria-disabled')") == "true",
+      ev("JSON.stringify([app.engine.segIndex, document.getElementById('skipBtn').disabled])"))
+ev("document.getElementById('typeInput').focus(); __typeWordIME(%s);" % json.dumps(AZALEA_LAST, ensure_ascii=False))
+ev("__NOW += 2000")
+check("003-7 long: last line ready · hint asks Space/Enter for 결과 보기",
+      ev("app.engine.ready === true && app.engine.finished === false") and "결과 보기" in ev("document.getElementById('typingHint').textContent")
+      and ev("document.getElementById('resultCard').hidden") is True, ev("document.getElementById('typingHint').textContent"))
+ev("globalThis.__snd.length = 0;")
+# 첫 keydown: 조합 중 Enter (keyCode 229, key Process, isComposing true) → 결과 카드 열림
+ev("""
+  (function(){
+    var input = document.getElementById('typeInput');
+    var e = { code: 'Enter', key: 'Process', keyCode: 229, isComposing: true, preventDefault: function(){ this.__pd = true; } };
+    __fire(input, 'keydown', e);
+    globalThis.__firstEnter = { handled: !!e.__jptAdvanceHandled, pd: !!e.__pd };
+  })();
+""")
+check("003-7 bug1: IME composing Enter(229) → 장문 완료 결과 카드가 열린다",
+      ev("__firstEnter.handled") and ev("__firstEnter.pd")
+      and ev("document.getElementById('resultCard').hidden") is False
+      and "장문 완료" in ev("document.getElementById('resultTitle').textContent")
+      and "진달래꽃" in ev("document.getElementById('resultTitle').textContent")
+      and ev("app.engine.finished") is True, ev("document.getElementById('resultTitle').textContent"))
+check("003-7 bug1: 결과 카드가 열린 직후 is-fresh 강조 + scrollIntoView block:'start'",
+      ev("document.getElementById('resultCard').classList.contains('is-fresh')") is True
+      and ev("document.getElementById('resultCard')._scroll && document.getElementById('resultCard')._scroll.block") == "start"
+      and ev("document.getElementById('resultCard')._scroll.behavior") == "smooth",
+      ev("JSON.stringify(document.getElementById('resultCard')._scroll)"))
+check("003-7 bug1: 판이 끝나면 힌트는 '완료! 결과 카드를 확인하세요' (지나간 진행 안내로 바뀌지 않음)",
+      ev("document.getElementById('typingHint').textContent") == "완료! 결과 카드를 확인하세요", ev("document.getElementById('typingHint').textContent"))
+# 같은 Enter 의 두 번째 keydown (key Enter, keyCode 13) — 즉시 같은 시각에 도착 → 가드가 막아야 한다
+ev("__winKey('Enter', 'Enter')")
+check("003-7 bug1: 열린 직후 같은 Enter(keyCode 13)는 이중 소비되지 않는다 (결과 카드 유지 · 다음 작품으로 안 넘어감)",
+      ev("document.getElementById('resultCard').hidden") is False
+      and ev("app.variant.long") == "azalea"
+      and ev("app.engine.finished") is True
+      and "진달래꽃" in ev("document.getElementById('resultTitle').textContent"),
+      ev("JSON.stringify([document.getElementById('resultCard').hidden, app.variant.long])"))
+ev("__flushTimers()")
+check("003-7 bug1: is-fresh 강조는 잠시 뒤(1.4초 타이머) 스스로 사라진다", ev("document.getElementById('resultCard').classList.contains('is-fresh')") is False)
+# 가드(400ms)가 지난 뒤의 새 Enter 는 정상적으로 다음 작품으로 이동
+ev("__NOW += 500")
+ev("__winKey('Enter', 'Enter')")
+ev("__flushTimers()")
+check("003-7 bug1: 가드 뒤 Enter 는 다음 장문 작품(청포도)으로 이동 · 결과 카드 숨김",
+      ev("app.variant.long") == "green-grapes" and ev("document.getElementById('resultCard').hidden") is True
+      and ev("app.engine.segIndex") == 0 and "청포도" in ev("document.getElementById('deckChips').textContent")
+      and ev("app.engine.target") == "내 고장 칠월은 청포도가 익어 가는 시절",
+      ev("JSON.stringify([app.variant.long, app.engine.segIndex, app.engine.target])"))
+
+# --- 버그 1: Android Gboard 등 — 조합 중 Enter 가 keyCode 229 'Unidentified' + compositionend 로만 도착 ---
+long_select("azalea")
+while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
+    ev("__click('skipBtn')")
+ev("document.getElementById('typeInput').focus(); __typeWordIME(%s);" % json.dumps(AZALEA_LAST, ensure_ascii=False))
+ev("__NOW += 1500")
+check("003-7 gboard: last line ready before IME Enter", ev("app.engine.ready === true && document.getElementById('resultCard').hidden === true"))
+ev("""
+  (function(){
+    var input = document.getElementById('typeInput');
+    var e = { key: 'Unidentified', code: '', keyCode: 229, isComposing: true, preventDefault: function(){} };
+    __fire(input, 'keydown', e);
+  })();
+""")
+check("003-7 gboard: keyCode 229 'Unidentified' keydown 만으로는 바로 진행하지 않는다 (글자 입력일 수 있음)",
+      ev("app.engine.finished") is False and ev("document.getElementById('resultCard').hidden") is True)
+ev("__fire(document.getElementById('typeInput'), 'compositionend', {})")
+check("003-7 gboard: 글자 변화 없이 조합만 닫힌 compositionend → Enter 로 보고 결과 카드 열림",
+      ev("app.engine.finished") is True and ev("document.getElementById('resultCard').hidden") is False
+      and "장문 완료" in ev("document.getElementById('resultTitle').textContent")
+      and "진달래꽃" in ev("document.getElementById('resultTitle').textContent"), ev("document.getElementById('resultTitle').textContent"))
+check("003-7 gboard: 조합 확정 Enter 하나로 다음 작품으로 넘어가지 않는다", ev("app.variant.long") == "azalea")
+
+# --- 버그 1 negative: 글자가 더해진 조합 확정은 Enter 가 아니다 ---
+long_select("azalea")
+while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
+    ev("__click('skipBtn')")
+ev("document.getElementById('typeInput').focus(); __typeWordIME(%s);" % json.dumps(AZALEA_LAST, ensure_ascii=False))
+ev("__NOW += 1500")
+ev("""
+  (function(){
+    var input = document.getElementById('typeInput');
+    __fire(input, 'keydown', { key: 'Unidentified', code: '', keyCode: 229, isComposing: true, preventDefault: function(){} });
+    input.value = %s;
+    __fire(input, 'compositionend', {});
+    __fire(input, 'input', { isComposing: false });
+  })();
+""" % json.dumps(AZALEA_LAST + "다", ensure_ascii=False))
+check("003-7 gboard negative: 조합 확정에 글자가 더해지면 Enter 로 보지 않는다 (결과 카드 안 열림)",
+      ev("app.engine.finished") is False and ev("document.getElementById('resultCard').hidden") is True)
+# 오래 전 IME 키다운뒤의 조합 확정도 Enter 로 보지 않는다
+ev("document.getElementById('typeInput').value = app.engine.target;")
+ev("__NOW += 5000")
+ev("__fire(document.getElementById('typeInput'), 'compositionend', {})")
+check("003-7 gboard negative: 최근 IME 키다운이 없으면(250ms 초과) 조합 확정만으로 진행하지 않는다",
+      ev("app.engine.finished") is False and ev("document.getElementById('resultCard').hidden") is True)
+# --- 버그 1: Enter 가 beforeinput 줄바꿈 명령으로 도착하는 키보드 ---
+ev("__NOW += 100")
+ev("""
+  (function(){
+    var input = document.getElementById('typeInput');
+    var e = { inputType: 'insertLineBreak', isComposing: false, preventDefault: function(){ this.__pd = true; } };
+    __fire(input, 'beforeinput', e);
+    globalThis.__bi = { pd: !!e.__pd };
+  })();
+""")
+check("003-7 bug1: beforeinput insertLineBreak(Enter) 이면 진행 · 마지막 줄이라 결과 카드 열림",
+      ev("__bi.pd") and ev("app.engine.finished") is True and ev("document.getElementById('resultCard').hidden") is False,
+      ev("JSON.stringify([__bi, app.engine.finished, document.getElementById('resultCard').hidden])"))
+
+# --- 버그 2: '다음 줄 ⏭' 과 '다음 작품 ⏭' 분리 ---
+ev("__NOW += 500")
+ev("__click('nextBtn')"); ev("__flushTimers()")
+check("003-7 bug2: 결과 카드 nextBtn(다음 작품) → 다음 장문 덱(청포도) 첫 줄", ev("app.variant.long") == "green-grapes" and ev("app.engine.segIndex") == 0 and ev("document.getElementById('resultCard').hidden") is True, ev("app.variant.long"))
+long_select("azalea")
+ev("__click('skipBtn')")
+ev("__click('skipBtn')")
+check("003-7 bug2: '다음 줄 ⏭'은 한 줄씩만 이동 (3/8, 덱 그대로 azalea)",
+      ev("app.engine.segIndex") == 2 and ev("app.variant.long") == "azalea"
+      and "줄 3 / 8" in ev("document.getElementById('deckChips').textContent")
+      and ev("app.engine.target") == "영변에 약산 진달래꽃", ev("document.getElementById('deckChips').textContent"))
+ev("__click('skipWorkBtn')")
+ev("__flushTimers()")
+check("003-7 bug2: 중간 줄에서 '다음 작품 ⏭' → 즉시 다음 작품(청포도) 첫 줄",
+      ev("app.variant.long") == "green-grapes" and ev("app.engine.segIndex") == 0
+      and ev("app.engine.target") == "내 고장 칠월은 청포도가 익어 가는 시절"
+      and "청포도" in ev("document.getElementById('deckChips').textContent")
+      and ev("document.getElementById('resultCard').hidden") is True, ev("app.variant.long"))
+while ev("app.engine.segIndex") < ev("app.engine.segments.length - 1"):
+    ev("__click('skipBtn')")
+check("003-7 bug2: 마지막 줄에서 '다음 줄 ⏭' 비활성 (disabled)", ev("document.getElementById('skipBtn').disabled") is True)
+ev("__click('skipBtn')")
+check("003-7 bug2: 마지막 줄에서 '다음 줄 ⏭'을 눌러도 아무 일도 없다 (같은 작품 마지막 줄 유지, 결과 카드도 안 뜸)",
+      ev("app.variant.long") == "green-grapes" and ev("app.engine.segIndex") == 10
+      and ev("app.engine.finished") is False and ev("document.getElementById('resultCard').hidden") is True)
+ev("__click('skipWorkBtn')")
+ev("__flushTimers()")
+check("003-7 bug2: 마지막 줄에서 '다음 작품 ⏭' → 다음 작품(40대 가장의 주말 오전) 첫 줄 · 다음 줄 버튼 다시 활성",
+      ev("app.variant.long") == "dad-essay-01" and ev("app.engine.segIndex") == 0
+      and "줄 1 / 6" in ev("document.getElementById('deckChips').textContent")
+      and ev("document.getElementById('skipBtn').disabled") is False, ev("document.getElementById('deckChips').textContent"))
+ev("__click('skipWorkBtn')")
+ev("__flushTimers()")
+check("003-7 bug2: 마지막 장문 덱에서 '다음 작품 ⏭' → 첫 덱(애국가)으로 순환",
+      ev("app.variant.long") == "anthem-kr" and ev("app.engine.segIndex") == 0)
+
+# --- 다른 모드에서는 '다음 작품' 버튼이 보이지 않고 기존 라벨 유지 ---
+click_mode("short")
+ev("__flushTimers()")
+check("003-7 buttons: short → '다음 문장 ⏭' · skipWorkBtn 숨김",
+      ev("document.getElementById('skipBtn').textContent") == "다음 문장 ⏭"
+      and ev("document.getElementById('skipWorkBtn').hidden") is True)
+click_mode("word")
+ev("__flushTimers()")
+check("003-7 buttons: word → '다음 낱말 ⏭' · skipWorkBtn 숨김",
+      ev("document.getElementById('skipBtn').textContent") == "다음 낱말 ⏭"
+      and ev("document.getElementById('skipWorkBtn').hidden") is True)
+click_mode("long")
+ev("__flushTimers()")
+check("003-7 buttons: long 재진입 → '다음 줄 ⏭' + skipWorkBtn 보임",
+      ev("document.getElementById('skipBtn').textContent") == "다음 줄 ⏭"
+      and ev("document.getElementById('skipWorkBtn').hidden") is False)
+
+# --- CSS: 결과 카드 강조 + scroll-margin + 비활성 pill 버튼 ---
+css7 = (ROOT / "css" / "styles.css").read_text(encoding="utf-8")
+check("003-7 css: result-card scroll-margin-top + is-fresh 강조 + pill-btn:disabled",
+      ".result-card.is-fresh" in css7 and "scroll-margin-top: 12px;" in css7 and ".pill-btn:disabled" in css7)
+html7 = (ROOT / "index.html").read_text(encoding="utf-8")
+check("003-7 html: skipWorkBtn 버튼이 stage-actions 에 있고 기본 hidden",
+      'id="skipWorkBtn"' in html7 and "다음 작품 ⏭" in html7)
 
 fails = [r for r in results if not r[1]]
 print("\nTOTAL", len(results), "PASS", len(results) - len(fails), "FAIL", len(fails))

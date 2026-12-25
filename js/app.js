@@ -25,6 +25,7 @@ const stage = $("stage");
 const deckChips = $("deckChips");
 const deckSelect = $("deckSelect");
 const skipBtn = $("skipBtn");
+const skipWorkBtn = $("skipWorkBtn");
 const typingPanel = $("typingPanel");
 const mentalPanel = $("mentalPanel");
 const mdRoleBtns = Array.from(document.querySelectorAll(".md-role-btn"));
@@ -98,6 +99,14 @@ const composer = createVirtualComposer();
 let kb = null;
 let toastTimer = 0;
 let kbResizeTimer = 0;
+let resultFreshTimer = 0;
+
+/* 003-7: 결과 카드가 열린 직후 같은 Enter 가 결과 카드의 '다음 작품'으로 이중 소비되지 않게 잠깐 무시한다.
+   (Windows Chrome 한글 IME 는 Enter 한 번에 keydown 이 두 번 온다: keyCode 229 조합 확정용 → keyCode 13) */
+const RESULT_ENTER_GUARD_MS = 400;
+let resultShownAt = 0;
+let lastInputBlurAt = 0;
+let imeKeyDownAt = 0;
 
 /* ---------------- IME 조합 잔여물 가드 ----------------
    완료(ready) 상태에서 Space/Enter 로 다음 구간에 넘어갈 때 IME 조합이 아직 열려 있을 수 있다.
@@ -564,7 +573,18 @@ function renderTyping(snap) {
             : "빨간 글자가 있어요. Backspace로 고치거나 Enter로 다음 줄")
         : "줄 " + (snap.segIndex + 1) + " / " + snap.segmentsCount + " · 끝까지 치면 완료! Space 또는 Enter로 다음 줄";
   }
+  // 003-7: 판이 끝난 뒤에는 지나간 진행 안내 대신 결과 안내를 보여 준다
+  if (snap.finished) {
+    typingHint.textContent = "완료! 결과 카드를 확인하세요";
+    typingHint.classList.add("ready");
+  }
   typingHint.classList.toggle("warn", hasWrong && !ready);
+  // 003-7: 장문 '다음 줄 ⏭' 버튼은 마지막 줄에서는 누를 수 없다 (다음 작품은 '다음 작품 ⏭' 버튼)
+  if (skipBtn) {
+    const lastLine = app.mode === "long" && (isLastSegment || !!snap.finished);
+    skipBtn.disabled = lastLine;
+    skipBtn.setAttribute("aria-disabled", String(lastLine));
+  }
   updateChips(snap);
 }
 
@@ -834,10 +854,23 @@ function renderResultCard(meta, res, saved) {
 
   resultCard.hidden = false;
   resultAd.hidden = false;
+  resultShownAt = Date.now();
+
+  // 003-7: 결과 카드가 열린 순간 화면에 확실히 들어오고 눈에 띄게
+  //  - block: "start" — 3줄 본문·가상 키보드 아래에 밀려 있어도 카드 제목·지표부터 화면 위쪽에 맞춘다
+  //  - is-fresh — 열린 뒤 1.4초 동안 테두리·글로우 강조
+  if (resultCard.classList) {
+    resultCard.classList.remove("is-fresh");
+    resultCard.classList.add("is-fresh");
+    globalThis.clearTimeout(resultFreshTimer);
+    resultFreshTimer = globalThis.setTimeout(function () {
+      resultCard.classList.remove("is-fresh");
+    }, 1400);
+  }
 
   if (meta.mode !== "mental") {
     try {
-      resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) { /* noop */ }
   }
 }
@@ -845,6 +878,7 @@ function renderResultCard(meta, res, saved) {
 function hideResult() {
   resultCard.hidden = true;
   resultAd.hidden = true;
+  if (resultCard.classList) resultCard.classList.remove("is-fresh");
 }
 
 /* ---------------- 🖼️ 인증 카드 이미지(PNG) 저장·공유 (003-5) ----------------
@@ -1003,7 +1037,14 @@ function switchMode(mode) {
   hideResult();
   rebuildDeckSelect();
   skipBtn.hidden = mode === "mental";
-  skipBtn.textContent = mode === "short" ? "다음 문장 ⏭" : mode === "word" ? "다음 낱말 ⏭" : "다음 작품 ⏭";
+  skipBtn.textContent = mode === "short" ? "다음 문장 ⏭" : mode === "word" ? "다음 낱말 ⏭" : "다음 줄 ⏭";
+  skipBtn.disabled = false;
+  skipBtn.setAttribute("aria-disabled", "false");
+  // 003-7: 장문 전용 '다음 작품 ⏭' 버튼 (몇 번째 줄이든 바로 다음 장문 덱의 첫 줄로 이동)
+  if (skipWorkBtn) {
+    skipWorkBtn.hidden = mode !== "long";
+    skipWorkBtn.textContent = "다음 작품 ⏭";
+  }
 
   if (mode === "short") {
     loadShortDeck();
@@ -1460,8 +1501,19 @@ function isAdvanceKey(e) {
     e.code === "Enter" ||
     e.code === "NumpadEnter" ||
     e.key === " " ||
-    e.key === "Enter"
+    e.key === "Enter" ||
+    e.keyCode === 13 ||
+    e.which === 13
   );
+}
+
+/** 003-7: 한글 IME 조합 중 Enter 가 keydown 의 key/code 식별 없이(229·Unidentified) 조합 확정만으로 도착했는지 */
+function isImeImplicitAdvance() {
+  if (!app.engine || !app.engine.ready || app.engine.finished) return false;
+  if (document.activeElement !== typeInput) return false;
+  if (Date.now() - lastInputBlurAt < 150) return false;
+  if (Date.now() - imeKeyDownAt > 250) return false;
+  return String(typeInput.value == null ? "" : typeInput.value) === app.engine.target;
 }
 
 function isSpaceEvent(e) {
@@ -1530,12 +1582,34 @@ function wireTypingInput() {
     }
     if (kb) kb.handleText(typeInput.value);
     if (app.mode === "mental" || !app.engine) return;
-    if (app.engine.ready || app.engine.finished) return;
+    if (app.engine.finished) return;
+    if (app.engine.ready) {
+      // 003-7: 한글 IME 조합 중 Enter 는 keydown 이 keyCode 229 · "Unidentified" 로 오거나
+      // 조합만 닫는 compositionend 로만 도착한다(Android Gboard 등). 글자 변화 없이 조합만
+      // 확정됐다면 Enter/Space 로 보고 다음 줄·결과로 진행한다.
+      if (isImeImplicitAdvance()) advanceFromReady(false);
+      return;
+    }
     app.engine.handleInput(typeInput.value, false);
+  });
+  // 003-7: Enter 를 keydown 이 아니라 줄바꿈 명령(beforeinput insertLineBreak/insertParagraph)으로
+  // 보내는 모바일 키보드를 위한 진행 처리
+  typeInput.addEventListener("beforeinput", function (e) {
+    if (suppressImeTail || isModalOpen()) return;
+    if (app.mode === "mental" || !app.engine || app.engine.finished) return;
+    const inputType = e.inputType || "";
+    if (inputType !== "insertLineBreak" && inputType !== "insertParagraph") return;
+    if (!engineCanAdvanceWith(e)) return;
+    if (e.preventDefault) e.preventDefault();
+    advanceFromReady(!!e.isComposing);
   });
   typeInput.addEventListener("keydown", function (e) {
     if (isModalOpen()) return;
     if (app.mode === "mental" || !app.engine) return;
+    // 003-7: IME 가 처리한 키(keyCode 229 · key Process/Unidentified · code 없음) 시각 기록
+    if (e.keyCode === 229 || e.key === "Process" || e.key === "Unidentified" || !e.code) {
+      imeKeyDownAt = Date.now();
+    }
     if (!isAdvanceKey(e)) return;
     if (!engineCanAdvanceWith(e)) return;
     e.preventDefault();
@@ -1545,10 +1619,12 @@ function wireTypingInput() {
     advanceFromReady(composing);
   });
   typeInput.addEventListener("blur", function () {
+    lastInputBlurAt = Date.now();
     setTypingFocus(false);
     // 포커스를 잃어도 조합 중이던 글자는 확정된 것으로 정리하지 않는다 (브라우저가 compositionend 를 보내 줌)
   });
   typeInput.addEventListener("focus", function () {
+    lastInputBlurAt = 0;
     setTypingFocus(true);
   });
   // 멘탈 방어전 입력창도 같은 입력 언어 감지(한글 조합 시작 → 한글 키보드)
@@ -1687,6 +1763,16 @@ function copyShareText() {
   }
 }
 
+function nextLongWork() {
+  if (!app.data) return false;
+  const decks = longDecks();
+  if (!decks.length) return false;
+  const i = decks.findIndex(function (d) { return d.deckId === app.variant.long; });
+  app.variant.long = decks[(i + 1) % decks.length].deckId;
+  loadLongDeck();
+  return true;
+}
+
 function goNext() {
   if (!app.data) return;
   hideResult();
@@ -1701,10 +1787,7 @@ function goNext() {
     app.variant.word = decks[(i + 1) % decks.length].deckId;
     loadWordRound();
   } else if (app.mode === "long") {
-    const decks = longDecks();
-    const i = decks.findIndex(function (d) { return d.deckId === app.variant.long; });
-    app.variant.long = decks[(i + 1) % decks.length].deckId;
-    loadLongDeck();
+    nextLongWork();
   } else if (app.mode === "mental") {
     hideResult();
     if (app.mental) app.mental.start(currentMentalStageId());
@@ -1879,6 +1962,7 @@ function showLoadError() {
   deckChips.textContent = "";
   deckChips.appendChild(makeChip("데이터 로딩 실패", "amber"));
   skipBtn.hidden = true;
+  if (skipWorkBtn) skipWorkBtn.hidden = true;
   deckSelect.hidden = true;
 }
 
@@ -1968,15 +2052,23 @@ function wireStaticHandlers() {
     } else if (app.mode === "word") {
       if (!app.engine || !app.engine.skipSegment()) loadWordRound();
     } else if (app.mode === "long") {
-      if (!app.engine || !app.engine.skipSegment()) {
-        const decks = longDecks();
-        const i = decks.findIndex(function (d) { return d.deckId === app.variant.long; });
-        app.variant.long = decks[(i + 1) % decks.length].deckId;
-        loadLongDeck();
-      }
+      // 003-7: 장문의 '다음 줄 ⏭'은 다음 줄로만 이동한다. 마지막 줄에는 다음 줄이 없으므로 아무 일도 하지 않는다.
+      // (다음 작품은 별도 '다음 작품 ⏭' 버튼으로 이동)
+      if (app.engine) app.engine.skipSegment();
     }
     focusTypingInputSoon();
   });
+
+  // 003-7: 장문 전용 '다음 작품 ⏭' — 현재 몇 번째 줄이든 바로 다음 장문 덱의 첫 줄로 이동
+  if (skipWorkBtn) {
+    skipWorkBtn.addEventListener("click", function () {
+      if (!app.data || app.mode !== "long") return;
+      if (app.engine && (app.engine.isComposing || app.engine.ready)) beginImeTailSuppress();
+      hideResult();
+      nextLongWork();
+      focusTypingInputSoon();
+    });
+  }
 
   copyBtn.addEventListener("click", copyShareText);
   if (shareBtn) shareBtn.addEventListener("click", shareResult);
@@ -2076,7 +2168,13 @@ function wireStaticHandlers() {
     }
 
     // 결과 요약 카드: Enter 로 바로 다음 덱 / 다시 도전
-    if ((e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") && resultOpen) {
+    if ((e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter" || e.keyCode === 13) && resultOpen) {
+      // 003-7: 카드가 열린 직후의 Enter 는 이중 소비하지 않는다
+      //  (한글 IME 는 Enter 한 번에 keydown 이 두 번 오거나, 열림 직후 잔여 Enter 가 도착한다)
+      if (Date.now() - resultShownAt < RESULT_ENTER_GUARD_MS) {
+        e.preventDefault();
+        return;
+      }
       if (interactive) {
         // 포커스된 버튼/링크/드롭다운은 기본 동작에 맡긴다
       } else if (aeTag === "BODY" || ae === typeInput || ae === mdInput) {
