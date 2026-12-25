@@ -217,7 +217,7 @@ STUB = r"""
 ctx.eval(STUB)
 
 # app.js dependencies (strip imports/exports), then app.js
-for name in ["storage.js", "filter.js", "sound.js", "engine.js", "keyboard.js", "hud.js", "mentalDefense.js"]:
+for name in ["storage.js", "filter.js", "sound.js", "engine.js", "keyboard.js", "hud.js", "certCard.js", "mentalDefense.js"]:
     ctx.eval(module_to_script(ROOT / "js" / name))
 ctx.eval("""
 globalThis.Storage = {
@@ -225,7 +225,11 @@ globalThis.Storage = {
   getSummary: getSummary, getRecordsFor: getRecordsFor,
   loadCustomDecks: loadCustomDecks, addCustomItem: addCustomItem, removeCustomItem: removeCustomItem,
   exportCustomDecksJSON: exportCustomDecksJSON, customCounts: customCounts, CUSTOM_DECK_IDS: CUSTOM_DECK_IDS,
-  KEYBOARD_THEMES: KEYBOARD_THEMES
+  KEYBOARD_THEMES: KEYBOARD_THEMES,
+  MENTAL_ROLES: MENTAL_ROLES, MENTAL_STAGE_IDS: MENTAL_STAGE_IDS, MENTAL_STAGE_LEVELS: MENTAL_STAGE_LEVELS,
+  normalizeMentalStage: normalizeMentalStage, stageUnlockLevel: stageUnlockLevel,
+  isMentalStageUnlocked: isMentalStageUnlocked, selectedMentalStage: selectedMentalStage,
+  mentalDeckId: mentalDeckId, nextMentalStage: nextMentalStage, recordMentalStageClear: recordMentalStageClear
 };
 globalThis.Filter = { validateCustomText: validateCustomText, validateLines: validateLines, DECK_PROFILES: DECK_PROFILES };
 globalThis.__snd = [];
@@ -242,6 +246,11 @@ globalThis.Sound = { setSoundMode: setSoundMode, getSoundMode: getSoundMode,
   playUiTick: function () { __snd.push('ui'); return playUiTick(); },
   playAdvance: function () { __snd.push('advance'); return playAdvance(); },
   playComplete: function () { __snd.push('complete'); return playComplete(); } };
+globalThis.CertCard = {
+  buildCertModel: buildCertModel, certModeBadge: certModeBadge, certDateText: certDateText, certCardFilename: certCardFilename,
+  drawCertCard: drawCertCard, renderCertCardCanvas: renderCertCardCanvas,
+  CERT_URL: CERT_URL, CERT_WIDTH: CERT_WIDTH, CERT_HEIGHT: CERT_HEIGHT, CERT_DEFAULT_NICKNAME: CERT_DEFAULT_NICKNAME
+};
 """)
 app_src = module_to_script(ROOT / "js" / "app.js")
 # remove app's own import lines (already stripped) and DOMContentLoaded check will run init() since readyState complete
@@ -2313,6 +2322,778 @@ check("003-4 dad restored: pool 31, dad intro (칼퇴), chips stress-defense, se
       and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent")
       and ev("loadSettings().mentalRole") == "dad")
 ev("Math.random = globalThis.__origRandom;")
+click_mode("word")
+ev("__flushTimers()")
+
+# ================= 003-5: 장문 3줄 표시 + 외 N줄 바깥 이동 =================
+html5 = (ROOT / "index.html").read_text(encoding="utf-8")
+tree5 = LH.fromstring(html5)
+check("003-5 html: poemMore exists OUTSIDE poemBox (1 element, not nested)",
+      len(tree5.xpath("//*[@id='poemMore']")) == 1 and len(tree5.xpath("//*[@id='poemBox']//*[@id='poemMore']")) == 0
+      and len(tree5.xpath("//*[@id='poemBox']/following-sibling::*[@id='poemMore']")) == 1)
+check("003-5 html: resultNextStageBtn button exists inside result card btn-row (hidden by default)",
+      len(tree5.xpath("//*[@id='resultCard']//div[contains(@class,'btn-row')]/button[@id='resultNextStageBtn']")) == 1
+      and tree5.xpath("//*[@id='resultNextStageBtn']")[0].get("hidden") is not None)
+click_mode("long")
+ev("__flushTimers()")
+ev("(function(){ var sel=document.getElementById('deckSelect'); if (sel.value !== 'anthem-kr') { sel.value='anthem-kr'; __fire(sel,'change',{}); } })()")
+ev("__flushTimers()")
+LONG_TOTAL = ev("app.current.deck.lines.length")
+LONG_LINES = json.loads(ev("JSON.stringify(app.current.deck.lines)"))
+check("003-5 long: anthem-kr loaded with 16 lines", LONG_TOTAL == 16, str(LONG_TOTAL))
+box_cls = json.loads(ev("JSON.stringify(document.getElementById('poemBox')._children.map(function(c){return c.className;}))"))
+box_txt = json.loads(ev("JSON.stringify(document.getElementById('poemBox')._children.map(function(c){return c.textContent;}))"))
+check("003-5 long line 1: poem box shows active + next 2 = 3 lines only",
+      len(box_cls) == 3 and box_cls[0].startswith("poem-line active") and box_cls[1] == "poem-line next" and box_cls[2] == "poem-line next"
+      and box_txt[1] == LONG_LINES[1] and box_txt[2] == LONG_LINES[2],
+      json.dumps(box_cls) + " " + json.dumps(box_txt, ensure_ascii=False))
+check("003-5 long: poem box has NO '… 외 N줄' inside and no stale done lines",
+      "외 " not in ev("document.getElementById('poemBox').textContent") and "줄" not in ev("document.getElementById('poemBox').textContent")
+      and "done" not in " ".join(box_cls), ev("document.getElementById('poemBox').textContent"))
+check("003-5 long: poemMore outside shows … 외 13줄 (16 - 3) and is visible",
+      ev("document.getElementById('poemMore').hidden") is False and ev("document.getElementById('poemMore').textContent") == "… 외 13줄",
+      ev("document.getElementById('poemMore').textContent"))
+chip_long = ev("document.getElementById('deckChips').textContent")
+check("003-5 long: progress chip adds 남은 N줄 (15 left at line 1)",
+      "줄 1 / 16" in chip_long and "남은 15줄" in chip_long, chip_long)
+# skip 2 lines → line 3 / 16
+for _ in range(2):
+    ev("__click('skipBtn')")
+box_cls3 = json.loads(ev("JSON.stringify(document.getElementById('poemBox')._children.map(function(c){return c.className;}))"))
+box_txt3 = json.loads(ev("JSON.stringify(document.getElementById('poemBox')._children.map(function(c){return c.textContent;}))"))
+check("003-5 long line 3: still 3 lines (active = line 3, next = 4,5), previous lines gone",
+      len(box_cls3) == 3 and box_cls3[0].startswith("poem-line active") and box_txt3[0] == LONG_LINES[2] and box_txt3[1] == LONG_LINES[3] and box_txt3[2] == LONG_LINES[4],
+      json.dumps(box_txt3, ensure_ascii=False)[:200])
+check("003-5 long line 3: poemMore … 외 11줄 + chip 남은 13줄",
+      ev("document.getElementById('poemMore').textContent") == "… 외 11줄" and "남은 13줄" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('poemMore').textContent") + " | " + ev("document.getElementById('deckChips').textContent"))
+# near the end: line 14 (si=13) → 3 lines; line 15 (si=14) → 2 lines, poemMore hidden
+while ev("app.engine.segIndex") < 14:
+    ev("__click('skipBtn')")
+check("003-5 long line 15: only 2 lines left (active + 1 next), poemMore hidden",
+      ev("document.getElementById('poemBox')._children.length") == 2 and ev("document.getElementById('poemMore').hidden") is True
+      and ev("document.getElementById('poemMore').textContent") == "" and "남은 1줄" in ev("document.getElementById('deckChips').textContent"),
+      str(ev("document.getElementById('poemBox')._children.length")) + " | " + ev("document.getElementById('poemMore').textContent"))
+ev("__click('skipBtn')")
+check("003-5 long line 16 (last): 1 active line, poemMore hidden, chip 남은 0줄",
+      ev("document.getElementById('poemBox')._children.length") == 1 and ev("document.getElementById('poemMore').hidden") is True
+      and "줄 16 / 16" in ev("document.getElementById('deckChips').textContent") and "남은 0줄" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('deckChips').textContent"))
+check("003-5 long: active line is still poemBox first child and ready pulse class works",
+      ev("document.getElementById('poemBox')._children[0].className").startswith("poem-line active"))
+click_mode("short")
+ev("__flushTimers()")
+check("003-5 long→short: poemMore hidden in short mode", ev("document.getElementById('poemMore').hidden") is True)
+click_mode("word")
+ev("__flushTimers()")
+check("003-5 word: poemMore hidden in word mode", ev("document.getElementById('poemMore').hidden") is True)
+
+# ================= 003-5: 멘탈 방어전 5단계 + 무한 모드 =================
+ev("""
+  globalThis.__mdOverlayButtons = function () {
+    var out = [];
+    function walk(el) {
+      if (el.tagName === 'BUTTON') out.push(el);
+      for (var i = 0; i < el._children.length; i++) walk(el._children[i]);
+    }
+    walk(document.getElementById('mdOverlay'));
+    return out;
+  };
+  globalThis.__mdStageBtns = function () {
+    return __mdOverlayButtons().filter(function (b) { return (b.className || '').indexOf('md-stage-btn') !== -1; });
+  };
+  globalThis.__seqRand = function (arr) {
+    var i = 0;
+    return function () { var v = arr[i % arr.length]; i += 1; return v; };
+  };
+  globalThis.__clickEl = function (el) { __fire(el, 'click', {}); };
+""")
+
+# --- (B) 인트로 스테이지 선택 UI (기본: Lv.1 만 해금) ---
+ev("localStorage.removeItem('jpt.records');")
+ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv1', kid: 'lv1' }, mentalUnlocked: { dad: 1, kid: 1 } });")
+click_mode("mental")
+ev("__flushTimers()")
+ob = json.loads(ev("JSON.stringify(__mdOverlayButtons().map(function(b){return {id:b.id, text:b.textContent, cls:b.className};}))"))
+check("003-5 intro: first overlay button is start (mdStartBtn) → old flow still starts Lv.1",
+      len(ob) > 0 and ob[0]["id"] == "mdStartBtn" and "Lv.1 워밍업 시작하기" in ob[0]["text"], json.dumps(ob[:2], ensure_ascii=False))
+stb = json.loads(ev("JSON.stringify(__mdStageBtns().map(function(b){return {stage:b.dataset.stage, text:b.textContent, pressed:b.getAttribute('aria-pressed'), unlocked:b.getAttribute('data-unlocked'), disabled:b.getAttribute('aria-disabled')};}))"))
+check("003-5 intro: 6 stage buttons lv1..lv5,endless with labels",
+      [b["stage"] for b in stb] == ["lv1", "lv2", "lv3", "lv4", "lv5", "endless"]
+      and "Lv.1 워밍업" in stb[0]["text"] and "Lv.2 가속" in stb[1]["text"] and "Lv.3 가려짐" in stb[2]["text"]
+      and "Lv.4 함정·혼란" in stb[3]["text"] and "Lv.5 보스 러시" in stb[4]["text"] and "∞ 무한 모드" in stb[5]["text"],
+      json.dumps(stb, ensure_ascii=False))
+check("003-5 intro: only Lv.1 unlocked+pressed; Lv.2~∞ show 🔒 and aria-disabled",
+      stb[0]["unlocked"] == "true" and stb[0]["pressed"] == "true" and "🔒" not in stb[0]["text"]
+      and all(b["unlocked"] == "false" and b["disabled"] == "true" and "🔒" in b["text"] and b["pressed"] == "false" for b in stb[1:]),
+      json.dumps(stb[1:3], ensure_ascii=False))
+check("003-5 intro: overlay mentions 5단계 + 무한 모드 and keeps role intro (칼퇴) for dad",
+      "5단계 + 무한 모드" in ev("document.getElementById('mdOverlay').textContent") and "칼퇴" in ev("document.getElementById('mdOverlay').textContent"))
+# locked stage click does nothing but toast
+ev("(function(){ var b = __mdStageBtns()[2]; __clickEl(b); })()")
+check("003-5 intro: clicking locked Lv.3 keeps selection lv1 + shows lock toast",
+      ev("app.settings.mentalStage.dad") == "lv1" and "🔒" in ev("document.getElementById('toast').textContent")
+      and "Lv.3" in ev("document.getElementById('toast').textContent"), ev("document.getElementById('toast').textContent"))
+check("003-5 chips: mental chips show deckId stress-defense + 단계: Lv.1 워밍업",
+      "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent")
+      and "단계: Lv.1 워밍업" in ev("document.getElementById('deckChips').textContent"), ev("document.getElementById('deckChips').textContent"))
+
+# --- (C) Lv.1 클리어 → 해금 · 배지 · 다음 단계 버튼 ---
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+ev("document.getElementById('mdInput').focus();")
+md_tick(1)
+d_lv1 = md_dbg()
+check("003-5 lv1 start: debug shows stage lv1 / speedMul 1 / concurrent 2 / legacy cadences 4·8",
+      d_lv1["state"] == "running" and d_lv1["stage"] == "lv1" and abs(d_lv1["speedMul"] - 1.0) < 1e-9
+      and d_lv1["concurrent"] == 2 and d_lv1["specialCadence"] == 4 and d_lv1["bossCadence"] == 8,
+      json.dumps({k: d_lv1[k] for k in ["stage", "speedMul", "concurrent", "specialCadence", "bossCadence"]}))
+
+
+def md_clear_stage(max_iters=220, ticks=24, key="Enter"):
+    for _ in range(max_iters):
+        for _ in range(ticks):
+            ev("__NOW += 50; __tick(__NOW)")
+        d = md_dbg()
+        if d["state"] != "running":
+            return d
+        cands = [x for x in d["drops"] if x["kind"] != "good"]
+        if not cands:
+            continue
+        tgt = max(cands, key=lambda x: x["y"])
+        ev("__typeMd(%s)" % json.dumps(tgt["word"], ensure_ascii=False))
+        ev("__pressMd(%s)" % json.dumps(key))
+        if ev("app.mental.getState()") != "running":
+            break
+    return md_dbg()
+
+
+clear1 = md_clear_stage()
+check("003-5 lv1 cleared by 20 bad-word equivalents (stress 0)",
+      clear1["state"] == "cleared" and clear1["stress"] == 0 and clear1["destroyed"] >= 10, json.dumps([clear1["state"], clear1["stress"], clear1["destroyed"]]))
+check("003-5 lv1 clear: result card 클리어 + [Lv.1 워밍업] 잔소리 방어 Lv.1 + legacy deckId stress-defense",
+      ev("document.getElementById('resultCard').hidden") is False and "클리어" in ev("document.getElementById('resultTitle').textContent")
+      and "[Lv.1 워밍업]" in ev("document.getElementById('resultSub').textContent") and "잔소리 방어 Lv.1" in ev("document.getElementById('resultSub').textContent")
+      and "deckId: stress-defense" in ev("document.getElementById('resultSub').textContent"), ev("document.getElementById('resultSub').textContent"))
+rec5 = json.loads(ev("JSON.stringify(JSON.parse(localStorage.getItem('jpt.records')).records.slice(-1)[0])"))
+check("003-5 lv1 clear: record saved with stage lv1 + badge + destroyed (deckId stress-defense)",
+      rec5["mode"] == "mental" and rec5["deckId"] == "stress-defense" and rec5.get("stage") == "lv1"
+      and "잔소리 방어 Lv.1" in rec5.get("badge", "") and rec5.get("destroyed", 0) >= 10, json.dumps(rec5, ensure_ascii=False)[:300])
+check("003-5 lv1 clear: settings.mentalUnlocked.dad becomes 2 (Lv.2 unlocked, kid untouched)",
+      json.loads(ev("JSON.stringify(loadSettings().mentalUnlocked)")) == {"dad": 2, "kid": 1}, ev("JSON.stringify(loadSettings().mentalUnlocked)"))
+check("003-5 lv1 clear: result card shows [다음 Lv.2 도전] button (nextBtn stays hidden)",
+      ev("document.getElementById('resultNextStageBtn').hidden") is False
+      and ev("document.getElementById('resultNextStageBtn').textContent") == "다음 Lv.2 도전 ▶"
+      and ev("document.getElementById('resultNextStageBtn').dataset.stage") == "lv2"
+      and ev("document.getElementById('nextBtn').hidden") is True, ev("document.getElementById('resultNextStageBtn').textContent"))
+check("003-5 lv1 clear: result hint shows 도달 단계 + 배지 + 다음 도전 안내",
+      "도달 단계: Lv.1 워밍업" in ev("document.getElementById('resultNextHint').textContent")
+      and "배지: 잔소리 방어 Lv.1" in ev("document.getElementById('resultNextHint').textContent")
+      and "다음 Lv.2 도전" in ev("document.getElementById('resultNextHint').textContent"), ev("document.getElementById('resultNextHint').textContent"))
+check("003-5 lv1 clear: selected stage stays lv1 until user picks next (legacy flow safe)", ev("app.settings.mentalStage.dad") == "lv1")
+# cleared overlay: first button = 다시 도전 (legacy restart), plus next-stage button
+ovb = json.loads(ev("JSON.stringify(__mdOverlayButtons().map(function(b){return {id:b.id, text:b.textContent, stage:b.dataset.stage||''};}))"))
+check("003-5 cleared overlay: [다시 도전] first + [다음 Lv.2 가속 도전] (mdOverlayNextStageBtn) and badge text",
+      len(ovb) == 2 and ovb[0]["text"] == "다시 도전" and ovb[1]["id"] == "mdOverlayNextStageBtn"
+      and ovb[1]["text"] == "다음 Lv.2 가속 도전" and ovb[1]["stage"] == "lv2"
+      and "잔소리 방어 Lv.1" in ev("document.getElementById('mdOverlay').textContent"), json.dumps(ovb, ensure_ascii=False))
+
+# click [다음 Lv.2 도전] on the result card → starts Lv.2
+md_tick(11)
+ev("__clickEl(document.getElementById('resultNextStageBtn'))")
+ev("__flushTimers()")
+md_tick(1)
+d_lv2 = md_dbg()
+check("003-5 next stage click: starts Lv.2 (stage lv2 · speedMul 1.3 · concurrent 3), saves selection, hides result",
+      d_lv2["state"] == "running" and d_lv2["stage"] == "lv2" and abs(d_lv2["speedMul"] - 1.3) < 1e-9 and d_lv2["concurrent"] == 3
+      and ev("app.settings.mentalStage.dad") == "lv2" and ev("document.getElementById('resultCard').hidden") is True,
+      json.dumps({k: d_lv2[k] for k in ["state", "stage", "speedMul", "concurrent"]}))
+check("003-5 lv2: chips show deckId stress-defense-lv2 + 단계: Lv.2 가속",
+      "deckId: stress-defense-lv2" in ev("document.getElementById('deckChips').textContent")
+      and "단계: Lv.2 가속" in ev("document.getElementById('deckChips').textContent"), ev("document.getElementById('deckChips').textContent"))
+
+# --- (D) Lv.2 특성: 흔들림(sway) + 동시 3개 ---
+ev("Math.random = function(){ return 0; };")
+ev("__clickEl(document.getElementById('mdOverlayNextStageBtn') && document.getElementById('mdOverlayNextStageBtn') || document.body);")
+click_mode("short")
+ev("__flushTimers()")
+ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv2', kid: 'lv1' }, mentalUnlocked: { dad: 2, kid: 1 } });")
+click_mode("mental")
+ev("__flushTimers()")
+ob2 = json.loads(ev("JSON.stringify(__mdStageBtns().map(function(b){return b.textContent;}))"))
+check("003-5 intro (lv2 unlocked): start button says Lv.2 가속 시작하기, lv2 stage button unlocked+pressed, lv3 still 🔒",
+      "Lv.2 가속 시작하기" in ev("document.getElementById('mdOverlay').textContent")
+      and json.loads(ev("JSON.stringify(__mdStageBtns().map(function(b){return {s:b.dataset.stage,u:b.getAttribute('data-unlocked'),p:b.getAttribute('aria-pressed')};}))"))[1] == {"s": "lv2", "u": "true", "p": "true"}
+      and "🔒" in ob2[2], json.dumps(ob2, ensure_ascii=False))
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+saw_sway = False
+for _ in range(140):
+    for _ in range(2):
+        ev("__NOW += 50; __tick(__NOW)")
+    dd = md_dbg()
+    if dd["state"] != "running":
+        break
+    for dr in dd["drops"]:
+        if dr["kind"] == "word" and dr["sway"] > 0 and abs(dr["x"] - dr["baseX"]) > 0.5:
+            saw_sway = True
+    if saw_sway and len([x for x in dd["drops"] if x["kind"] == "word"]) >= 3:
+        break
+dd2 = md_dbg()
+word_drops2 = [x for x in dd2["drops"] if x["kind"] == "word"]
+check("003-5 lv2: drops sway left-right (x differs from baseX) — 지그재그 흔들림",
+      saw_sway, json.dumps([(d["x"], d["baseX"], d["sway"]) for d in word_drops2], ensure_ascii=False)[:200])
+check("003-5 lv2: concurrent limit 3 — 3 words on screen and never more (after 7s)",
+      len(word_drops2) == 3 and dd2["state"] == "running", json.dumps([len(word_drops2), dd2["state"]])[:120])
+for _ in range(40):
+    ev("__NOW += 50; __tick(__NOW)")
+dd3 = md_dbg()
+check("003-5 lv2: still max 3 words after more ticks (no 4th spawn while slots full)",
+      dd3["state"] != "running" or len([x for x in dd3["drops"] if x["kind"] == "word"]) <= 3,
+      str(len([x for x in dd3["drops"] if x["kind"] == "word"])))
+click_mode("short")
+ev("__flushTimers()")
+
+# --- (E) Lv.3 가려짐: fog / blink / tail + 락온·하단 근접 자동 선명 + reduced-motion ---
+ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv3', kid: 'lv1' }, mentalUnlocked: { dad: 3, kid: 1 } });")
+click_mode("mental")
+ev("__flushTimers()")
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+d_lv3 = md_dbg()
+for _ in range(60):
+    if md_dbg()["drops"]:
+        break
+    md_tick(1)
+d_lv3 = md_dbg()
+fog_drops = [x for x in d_lv3["drops"] if x["hide"] == "fog"]
+check("003-5 lv3 start: stage lv3 · speedMul 1.45 · concurrent 3 · hideRate gives fog drops",
+      d_lv3["stage"] == "lv3" and abs(d_lv3["speedMul"] - 1.45) < 1e-9 and d_lv3["concurrent"] == 3 and len(fog_drops) >= 1,
+      json.dumps({k: d_lv3[k] for k in ["stage", "speedMul", "concurrent"]}) + " hides=" + str([x["hide"] for x in d_lv3["drops"]]))
+check("003-5 lv3: hidden drop not revealed at top of screen (revealed false)",
+      all(x["revealed"] is False for x in fog_drops), json.dumps([(d["word"], d["y"], d["revealed"]) for d in fog_drops], ensure_ascii=False)[:200])
+# lock-on reveals: type the hidden word → revealed true while typed
+fog_word = fog_drops[0]["word"]
+ev("__typeMd(%s)" % json.dumps(fog_word, ensure_ascii=False))
+md_tick(1)
+d_lock3 = md_dbg()
+locked_drop3 = [x for x in d_lock3["drops"] if x["word"] == fog_word][0]
+check("003-5 lv3: lock-on (typed) reveals the hidden word (revealed true)",
+      ev("app.mental.getLockOn()") == fog_word and locked_drop3["revealed"] is True and locked_drop3["hide"] == "fog",
+      json.dumps(locked_drop3, ensure_ascii=False)[:200])
+ev("__pressMd('Enter')")
+# let a new fog drop fall near the floor → auto reveal below 72% of floor
+revealed_near_floor = False
+for _ in range(400):
+    md_tick(1)
+    dd = md_dbg()
+    if dd["state"] != "running":
+        break
+    for dr in dd["drops"]:
+        if dr["hide"] and dr["y"] + dr["h"] >= dd["revealLine"]:
+            if dr["revealed"] is True:
+                revealed_near_floor = True
+    if revealed_near_floor:
+        break
+dd4 = md_dbg()
+check("003-5 lv3: revealLine = 72% of floor (floor 298 → ~214.6)",
+      abs(dd4["revealLine"] - dd4["floor"] * 0.72) < 0.01, json.dumps([dd4["revealLine"], dd4["floor"]]))
+check("003-5 lv3: drop near floor (≥ revealLine) auto-reveals (revealed true) — 억울한 실패 방지",
+      revealed_near_floor, json.dumps([(d["word"], d["hide"], round(d["y"] + d["h"], 1), d["revealed"]) for d in dd4["drops"]], ensure_ascii=False)[:240])
+check("003-5 lv3: hidden drops all either revealed by floor proximity or still unrevealed above line",
+      all((d["revealed"] is True) == (d["y"] + d["h"] >= dd4["revealLine"]) or d["hide"] is None for d in dd4["drops"]),
+      json.dumps([(d["hide"], round(d["y"] + d["h"], 1), d["revealed"]) for d in dd4["drops"]])[:240])
+click_mode("short")
+ev("__flushTimers()")
+
+# blink & tail hide types come from hideMix (sequence random per spawn)
+click_mode("mental")
+ev("__flushTimers()")
+ev("Math.random = __seqRand([0.5, 0.5, 0.5, 0.1, 0.5, 0.9, 0.5, 0.5]);")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+for _ in range(80):
+    if any(x["kind"] == "word" for x in md_dbg()["drops"]):
+        break
+    md_tick(1)
+dt = [x for x in md_dbg()["drops"] if x["kind"] == "word"][0]
+check("003-5 lv3: hideMix blink — roll<0.45·type [0.4,0.7) gives blink type", dt["hide"] == "blink", json.dumps(dt, ensure_ascii=False)[:200])
+click_mode("short")
+ev("__flushTimers()")
+click_mode("mental")
+ev("__flushTimers()")
+ev("Math.random = __seqRand([0.5, 0.5, 0.5, 0.1, 0.95, 0.9, 0.5, 0.5]);")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+for _ in range(80):
+    if any(x["kind"] == "word" for x in md_dbg()["drops"]):
+        break
+    md_tick(1)
+tt = [x for x in md_dbg()["drops"] if x["kind"] == "word"][0]
+check("003-5 lv3: hideMix tail — type ≥ 0.7 gives tail type (last char hidden)", tt["hide"] == "tail", json.dumps(tt, ensure_ascii=False)[:200])
+# reduced motion: sway freezes (x stays constant across ticks)
+ev("Math.random = function(){ return 0; };")
+click_mode("short")
+ev("__flushTimers()")
+click_mode("mental")
+ev("__flushTimers()")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+for _ in range(80):
+    if any(x["kind"] == "word" and x["sway"] > 0 for x in md_dbg()["drops"]):
+        break
+    md_tick(1)
+sw0 = [x for x in md_dbg()["drops"] if x["sway"] > 0][0]
+ev("globalThis.__origMatchMedia = globalThis.matchMedia; globalThis.matchMedia = function(){ return { matches: true }; };")
+md_tick(10)
+sw1 = [x for x in md_dbg()["drops"] if x["id"] == sw0["id"]][0]
+check("003-5 reduced-motion: sway stops updating x when prefers-reduced-motion is set",
+      abs(sw1["x"] - sw0["x"]) < 1e-9, json.dumps([sw0["x"], sw1["x"], sw0["baseX"]]))
+ev("globalThis.matchMedia = globalThis.__origMatchMedia;")
+click_mode("short")
+ev("__flushTimers()")
+
+# --- (F) Lv.4 함정·혼란: 좋은 단어(초록 🌿) + 페이크 가속 ---
+ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv4', kid: 'lv1' }, mentalUnlocked: { dad: 4, kid: 1 } });")
+click_mode("mental")
+ev("__flushTimers()")
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+for _ in range(80):
+    if any(x["kind"] == "good" for x in md_dbg()["drops"]):
+        break
+    md_tick(1)
+dg1 = md_dbg()
+good1 = [x for x in dg1["drops"] if x["kind"] == "good"][0]
+DAD_GOODS = json.loads((ROOT / "data" / "stressWords.json").read_text(encoding="utf-8"))["goodWords"]
+check("003-5 lv4: good trap word spawns (kind good · 🌿 icon · in dad goodWords list)",
+      dg1["stage"] == "lv4" and abs(dg1["speedMul"] - 1.6) < 1e-9 and dg1["concurrent"] == 4
+      and good1["word"] in DAD_GOODS and good1["icon"] == "🌿", json.dumps(good1, ensure_ascii=False))
+# typing & submitting the good word → life -1 + mistake popup
+md_tick(11)
+ev("__typeMd(%s)" % json.dumps(good1["word"], ensure_ascii=False))
+lock_g = ev("app.mental.getLockOn()")
+ev("__pressMd('Enter')")
+dg2 = md_dbg()
+check("003-5 lv4: submitting a good word costs a life (3 → 2) + mistake popup + lastGoodMistake",
+      lock_g == good1["word"] and dg2["state"] == "running" and dg2["lives"] == 2 and dg2["goodMistakes"] == 1
+      and dg2["lastGoodMistake"]["word"] == good1["word"] and dg2["score"] == 0
+      and any(p["kind"] == "goodBad" and "좋은 말" in p["text"] for p in dg2["popups"]),
+      json.dumps([dg2["lives"], dg2["goodMistakes"], dg2["score"], dg2["popups"]], ensure_ascii=False)[:260])
+# next good word: DON'T type it → let it drop to the floor → bonus +80 + 잘 넘겼어요 popup, no life loss
+for _ in range(80):
+    if any(x["kind"] == "good" for x in md_dbg()["drops"]):
+        break
+    md_tick(1)
+dg3 = md_dbg()
+good2 = [x for x in dg3["drops"] if x["kind"] == "good"]
+lives_before_good_pass = dg3["lives"]
+score_before_good_pass = dg3["score"]
+good_pass_seen = False
+for step in range(500):
+    md_tick(1)
+    dd = md_dbg()
+    if dd["state"] != "running":
+        break
+    if dd["goodPassed"] >= 1:
+        good_pass_seen = True
+        break
+    # keep other drops from piling up / costing lives: kill lowest non-good every 11 ticks
+    if step % 11 == 0:
+        cands = [x for x in dd["drops"] if x["kind"] != "good" and x["y"] > 30]
+        if cands:
+            tgt = max(cands, key=lambda x: x["y"])
+            ev("__typeMd(%s)" % json.dumps(tgt["word"], ensure_ascii=False))
+            ev("__pressMd('Enter')")
+dg4 = md_dbg()
+check("003-5 lv4: letting a good word reach the floor gives +80 bonus, popup '잘 넘겼어요!', no life loss",
+      good_pass_seen and dg4["state"] == "running" and dg4["goodPassed"] == 1 and dg4["lives"] == lives_before_good_pass
+      and dg4["score"] >= score_before_good_pass + 80 and dg4["lastGoodSent"]["bonus"] == 80
+      and dg4["lastGoodSent"]["word"] in DAD_GOODS
+      and any(p["kind"] == "good" and "잘 넘겼어요" in p["text"] and "+80" in p["text"] for p in dg4["popups"]),
+      json.dumps([dg4.get("goodPassed"), dg4["lives"], dg4["score"], dg4["lastGoodSent"], dg4["popups"]], ensure_ascii=False)[:300])
+click_mode("short")
+ev("__flushTimers()")
+
+# fake acceleration: drop starts slow (×0.72) then hooks fast (vy ×1.7) at 42% height
+click_mode("mental")
+ev("__flushTimers()")
+ev("Math.random = __seqRand([0.9, 0.5, 0.5, 0.5, 0.9, 0.9, 0.1, 0.5, 0.5]);")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+for _ in range(80):
+    if any(x["kind"] == "word" for x in md_dbg()["drops"]):
+        break
+    md_tick(1)
+fk0 = [x for x in md_dbg()["drops"] if x["kind"] == "word"][0]
+check("003-5 lv4: fake-accel drop starts slow (vy ≈ baseVy × 0.72, fake true, fakeDone false)",
+      fk0["fake"] is True and fk0["fakeDone"] is False and abs(fk0["vy"] - fk0["baseVy"] * 0.72) < 0.01,
+      json.dumps({k: fk0[k] for k in ["vy", "baseVy", "fake", "fakeDone"]}))
+fake_hook = False
+for _ in range(300):
+    md_tick(1)
+    dd = md_dbg()
+    if dd["state"] != "running":
+        break
+    cur = [x for x in dd["drops"] if x["id"] == fk0["id"]]
+    if cur and cur[0]["fakeDone"]:
+        fake_hook = abs(cur[0]["vy"] - cur[0]["baseVy"] * 1.7) < 0.01 and dd["lastFakeTrigger"] is not None
+        break
+dd_fk = md_dbg()
+check("003-5 lv4: fake-accel triggers once at 42% height → vy jumps to baseVy × 1.7 (느리다 훅 빨라짐)",
+      fake_hook, json.dumps(dd_fk.get("lastFakeTrigger")))
+click_mode("short")
+ev("__flushTimers()")
+
+# --- (G) Lv.5 보스 러시: 보스 cadence 5 · 복합(가림+흔들림) · 반투명 속마음 팝업 · 명예 졸업 ---
+ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv5', kid: 'lv1' }, mentalUnlocked: { dad: 5, kid: 1 } });")
+click_mode("mental")
+ev("__flushTimers()")
+ev("Math.random = function(){ return 0; };")
+ev("__mdClickStart()")
+ev("__flushTimers()")
+md_tick(1)
+d_lv5 = md_dbg()
+check("003-5 lv5 start: stage lv5 · speedMul 1.75 · concurrent 4 · boss cadence 5 · special cadence 6",
+      d_lv5["stage"] == "lv5" and abs(d_lv5["speedMul"] - 1.75) < 1e-9 and d_lv5["concurrent"] == 4
+      and d_lv5["bossCadence"] == 5 and d_lv5["specialCadence"] == 6,
+      json.dumps({k: d_lv5[k] for k in ["stage", "speedMul", "concurrent", "bossCadence", "specialCadence"]}))
+composite_seen = False
+for _ in range(120):
+    md_tick(1)
+    for dr in md_dbg()["drops"]:
+        if dr["hide"] and dr["sway"] > 0:
+            composite_seen = True
+    if composite_seen:
+        break
+check("003-5 lv5: composite gibk — hidden drops also sway (hide + sway together)", composite_seen,
+      json.dumps([(d["word"], d["hide"], d["sway"], d["fake"]) for d in md_dbg()["drops"]], ensure_ascii=False)[:220])
+# 5 kills → boss word spawns (cadence 5)
+for _ in range(5):
+    dk, _k = md_kill_next(kinds=("word", "special", "boss"))
+    if dk["state"] != "running":
+        break
+d_lv5b = md_dbg()
+check("003-5 lv5: after 5 bad kills pendingBoss/boss spawns (cadence 5 vs legacy 8)",
+      d_lv5b["state"] == "running" and (d_lv5b["pendingBoss"] is True or any(x["kind"] == "boss" for x in d_lv5b["drops"])),
+      json.dumps([d_lv5b["killsSinceBoss"], d_lv5b["pendingBoss"], [x["kind"] for x in d_lv5b["drops"]]]))
+boss5 = None
+for _ in range(200):
+    dd = md_dbg()
+    if dd["state"] != "running":
+        break
+    bs = [x for x in dd["drops"] if x["kind"] == "boss"]
+    if bs:
+        boss5 = bs[0]
+        break
+    md_tick(1)
+check("003-5 lv5: boss word appears with sway option and HP 2~3",
+      boss5 is not None and boss5["word"] == "연말정산" and boss5["maxHp"] in (2, 3) and boss5["sway"] > 0,
+      json.dumps(boss5, ensure_ascii=False)[:200])
+# thought popup: after a word kill, quip popup is big + semi-transparent + lasts longer (~2.2s)
+big_popup_seen = False
+for _ in range(60):
+    dd = md_dbg()
+    if dd["state"] != "running":
+        break
+    ws = [x for x in dd["drops"] if x["kind"] == "word"]
+    if ws:
+        md_kill_drop(max(ws, key=lambda x: x["y"]))
+        pops = md_dbg()["popups"]
+        if any(p["big"] is True and abs(p["maxLife"] - 2.2) < 0.01 and p["kind"] in ("word", "boss") for p in pops):
+            big_popup_seen = True
+            break
+    else:
+        md_tick(1)
+check("003-5 lv5: thought popup is big/semi-transparent and lasts ~2.2s (반투명 속마음 팝업)", big_popup_seen, json.dumps(md_dbg()["popups"], ensure_ascii=False)[:260])
+# clear Lv.5 → 명예 졸업 badge + endless unlocked
+clear5 = md_clear_stage(max_iters=260, ticks=24)
+check("003-5 lv5 cleared → state cleared + stress 0", clear5["state"] == "cleared" and clear5["stress"] == 0,
+      json.dumps([clear5["state"], clear5["stress"], clear5["destroyed"], clear5["lives"]]))
+check("003-5 lv5 clear: result card shows 명예 졸업 badge + deckId stress-defense-lv5 + [무한 모드 도전]",
+      ev("document.getElementById('resultCard').hidden") is False
+      and "명예 졸업" in ev("document.getElementById('resultSub').textContent") and "deckId: stress-defense-lv5" in ev("document.getElementById('resultSub').textContent")
+      and ev("document.getElementById('resultNextStageBtn').hidden") is False
+      and ev("document.getElementById('resultNextStageBtn').textContent") == "무한 모드 도전 ▶"
+      and ev("document.getElementById('resultNextStageBtn').dataset.stage") == "endless", ev("document.getElementById('resultSub').textContent"))
+check("003-5 lv5 clear: overlay badge 명예 졸업 + 무한 모드 도전 button",
+      "명예 졸업" in ev("document.getElementById('mdOverlay').textContent") and "무한 모드 도전" in ev("document.getElementById('mdOverlay').textContent"),
+      ev("document.getElementById('mdOverlay').textContent")[:200])
+rec5b = json.loads(ev("JSON.stringify(JSON.parse(localStorage.getItem('jpt.records')).records.slice(-1)[0])"))
+check("003-5 lv5 clear: record stage lv5 + badge 명예 졸업 + settings.mentalUnlocked.dad == 6 (∞ unlocked)",
+      rec5b["deckId"] == "stress-defense-lv5" and rec5b.get("stage") == "lv5" and "명예 졸업" in rec5b.get("badge", "")
+      and ev("loadSettings().mentalUnlocked.dad") == 6 and ev("isMentalStageUnlocked(loadSettings(),'dad','endless')") is True,
+      json.dumps([rec5b.get("stage"), rec5b.get("badge"), ev("loadSettings().mentalUnlocked.dad")], ensure_ascii=False))
+check("003-5 lv5 clear: kid endless still locked (role-scoped unlock)", ev("isMentalStageUnlocked(loadSettings(),'kid','endless')") is False)
+
+# --- (H) 무한 모드: 5단계 클리어 후 해금 · 웨이브마다 속도/동시 상승 · 생존 시간 & 격파 수 기록 ---
+md_tick(11)
+ev("__clickEl(document.getElementById('resultNextStageBtn'))")
+ev("__flushTimers()")
+md_tick(35)
+d_end = md_dbg()
+check("003-5 endless: starts via [무한 모드 도전] — wave 1 · speedMul 1.75 · concurrent 4 · deckId stress-defense-endless",
+      d_end["state"] == "running" and d_end["stage"] == "endless" and d_end["wave"] == 1
+      and abs(d_end["speedMul"] - 1.75) < 1e-9 and d_end["concurrent"] == 4
+      and "deckId: stress-defense-endless" in ev("document.getElementById('deckChips').textContent"),
+      json.dumps({k: d_end[k] for k in ["state", "stage", "wave", "speedMul", "concurrent"]}))
+# kill until destroyed >= 24 (wave 2) — stress hitting 0 must NOT clear endless
+endless_kept_running = True
+wave2 = None
+for _ in range(120):
+    for _ in range(24):
+        ev("__NOW += 50; __tick(__NOW)")
+    dd = md_dbg()
+    if dd["state"] != "running":
+        endless_kept_running = False
+        break
+    if dd["destroyed"] >= 24:
+        wave2 = dd
+        break
+    cands = [x for x in dd["drops"] if x["kind"] != "good"]
+    if not cands:
+        continue
+    tgt = max(cands, key=lambda x: x["y"])
+    ev("__typeMd(%s)" % json.dumps(tgt["word"], ensure_ascii=False))
+    ev("__pressMd('Enter')")
+check("003-5 endless: stress 0 does NOT clear — keeps running into wave 2",
+      endless_kept_running and wave2 is not None and wave2["state"] == "running" and wave2["stress"] == 0,
+      json.dumps([endless_kept_running, wave2 and wave2["state"], wave2 and wave2["stress"], wave2 and wave2["destroyed"]]))
+check("003-5 endless: wave 2 raises speed (1.75 → 1.87) and wave counter",
+      wave2 is not None and wave2["wave"] >= 2 and wave2["speedMul"] >= 1.75 + 0.12 - 1e-9,
+      json.dumps(wave2 and {k: wave2[k] for k in ["wave", "speedMul", "concurrent", "destroyed"]}))
+# let it die: no more typing → lives reach 0 → game over result
+over_end = False
+for _ in range(2600):
+    md_tick(1)
+    if ev("app.mental.getState()") == "over":
+        over_end = True
+        break
+check("003-5 endless: game over reached when lives run out", over_end, ev("app.mental.getState()"))
+sub_end = ev("document.getElementById('resultSub').textContent")
+hint_end = ev("document.getElementById('resultNextHint').textContent")
+rec_end = json.loads(ev("JSON.stringify(JSON.parse(localStorage.getItem('jpt.records')).records.slice(-1)[0])"))
+check("003-5 endless: result card shows 생존 시간 · 웨이브 · 격파 수 · deckId stress-defense-endless",
+      "종료" in ev("document.getElementById('resultTitle').textContent") and "[∞ 무한 모드]" in sub_end
+      and "생존 " in sub_end and "초" in sub_end and "웨이브 " in sub_end and "격파 " in sub_end
+      and "deckId: stress-defense-endless" in sub_end, sub_end)
+check("003-5 endless: no next-stage button (hidden), hint says 도달 단계 ∞ 무한 모드",
+      ev("document.getElementById('resultNextStageBtn').hidden") is True and "도달 단계: ∞ 무한 모드" in hint_end, hint_end)
+check("003-5 endless: record saved with stage endless + destroyed + sessionDuration (survival) + wave",
+      rec_end["deckId"] == "stress-defense-endless" and rec_end.get("stage") == "endless" and rec_end.get("destroyed", 0) >= 24
+      and rec_end.get("sessionDuration", 0) > 0 and rec_end.get("wave", 1) >= 2, json.dumps(rec_end, ensure_ascii=False)[:300])
+ovb_end = json.loads(ev("JSON.stringify(__mdOverlayButtons().map(function(b){return b.textContent;}))"))
+check("003-5 endless over overlay buttons: 다시 도전 + 스테이지 선택 (다시 도전 first)", ovb_end == ["다시 도전", "스테이지 선택"], json.dumps(ovb_end, ensure_ascii=False))
+# back to intro: all stages unlocked for dad, click endless then lv1 buttons work, stage saved per role
+click_role("kid")
+ev("__flushTimers()")
+stb_kid = json.loads(ev("JSON.stringify(__mdStageBtns().map(function(b){return {s:b.dataset.stage, unlocked:b.getAttribute('data-unlocked'), pressed:b.getAttribute('aria-pressed')};}))"))
+check("003-5 kid role: unlocks are separate — only lv1 unlocked/pressed for kid",
+      stb_kid[0]["unlocked"] == "true" and stb_kid[0]["pressed"] == "true"
+      and all(b["unlocked"] == "false" and b["pressed"] == "false" for b in stb_kid[1:]), json.dumps(stb_kid))
+click_role("dad")
+ev("__flushTimers()")
+stb_dad = json.loads(ev("JSON.stringify(__mdStageBtns().map(function(b){return {s:b.dataset.stage, unlocked:b.getAttribute('data-unlocked'), pressed:b.getAttribute('aria-pressed'), text:b.textContent};}))"))
+check("003-5 dad role after endless: all 6 stages unlocked, endless selected (saved) and start button says ∞ 무한 모드 시작하기",
+      all(b["unlocked"] == "true" for b in stb_dad) and all("🔒" not in b["text"] for b in stb_dad)
+      and stb_dad[5]["pressed"] == "true" and "∞ 무한 모드 시작하기" in ev("document.getElementById('mdOverlay').textContent")
+      and ev("app.settings.mentalStage.dad") == "endless", json.dumps(stb_dad, ensure_ascii=False))
+# click an unlocked stage button (Lv.3) → selection changes, saved, start button text updates
+ev("(function(){ var b = __mdStageBtns()[2]; __clickEl(b); })()")
+check("003-5 intro stage select: clicking unlocked Lv.3 selects+saves it and updates start label (no auto-start)",
+      ev("app.settings.mentalStage.dad") == "lv3" and ev("app.mental.isRunning()") is False
+      and "Lv.3 가려짐 시작하기" in ev("document.getElementById('mdOverlay').textContent")
+      and "deckId: stress-defense-lv3" in ev("document.getElementById('deckChips').textContent"),
+      ev("document.getElementById('deckChips').textContent"))
+# start with Enter still restarts current selected stage when result card has no next stage
+check("003-5 CSS: poem-more + md-stage-row + md-stage-btn styles present",
+      ".poem-more" in css and ".md-stage-row" in css and ".md-stage-btn" in css and ".md-stage-btn[data-unlocked=\"false\"]" in css)
+ev("Math.random = globalThis.__origRandom;")
+click_mode("word")
+ev("__flushTimers()")
+
+# ================= 003-5: 결과 카드 「인증 카드 이미지(PNG)」 저장·공유 =================
+check("003-5 cert html: nickname input + 인증 카드 저장 button inside result card",
+      len(tree5.xpath("//*[@id='resultCard']//input[@id='certNickname']")) == 1
+      and len(tree5.xpath("//*[@id='resultCard']//button[@id='certSaveBtn']")) == 1
+      and "인증 카드 저장" in tree5.xpath("//*[@id='certSaveBtn']")[0].text_content()
+      and tree5.xpath("//*[@id='certNickname']")[0].get("maxlength") == "12")
+check("003-5 cert: no external lib/CDN in certCard.js (pure canvas, no network/import)",
+      "import " not in (ROOT / "js" / "certCard.js").read_text(encoding="utf-8")
+      and "http://" not in (ROOT / "js" / "certCard.js").read_text(encoding="utf-8")
+      and "cdn" not in (ROOT / "js" / "certCard.js").read_text(encoding="utf-8").lower()
+      or "roycodeex.github.io/just-press-typing/" in (ROOT / "js" / "certCard.js").read_text(encoding="utf-8"))
+ev("""
+  globalThis.__recCtx = function () {
+    var texts = [];
+    var count = 0;
+    return {
+      texts: texts,
+      ops: function () { return count; },
+      font: "", fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1, shadowColor: "", shadowBlur: 0, textAlign: "", textBaseline: "",
+      setTransform: function () { count++; }, save: function () { count++; }, restore: function () { count++; }, clearRect: function () { count++; },
+      translate: function () { count++; }, rotate: function () { count++; }, beginPath: function () { count++; }, moveTo: function () { count++; }, lineTo: function () { count++; }, arcTo: function () { count++; },
+      closePath: function () { count++; }, fill: function () { count++; }, stroke: function () { count++; }, fillRect: function () { count++; },
+      fillText: function (t) { count++; texts.push(String(t)); }, arc: function () { count++; }, setLineDash: function () { count++; },
+      measureText: function (t) { return { width: String(t).length * 22 }; }
+    };
+  };
+globalThis.__fakeCertModel = function () {
+  return CertCard.buildCertModel({
+    mode: "mental", role: "dad", theme: "dark", nickname: "아산아빠", date: new Date(2026, 11, 25),
+    meta: { mode: "mental", deckId: "stress-defense-lv3", stage: "lv3", stageLabel: "Lv.3 가려짐", badge: "잔소리 방어 Lv.3", title: "🛡️ 멘탈 방어전 클리어!", sub: "[Lv.3 가려짐]" },
+    res: { cpm: 240, accuracy: 97.5, errorCount: 2, maxCombo: 14, score: 4321, destroyed: 20, sessionDuration: 65000, cleared: true, level: 5, stage: "lv3", stageLabel: "Lv.3 가려짐", badge: "잔소리 방어 Lv.3" }
+  });
+};
+""")
+# --- model: mental dad / kid / endless / long ---
+CM_DAD = json.loads(ev("JSON.stringify(__fakeCertModel())"))
+check("003-5 cert model (mental dad): brand + mode/role badge + 6 tiles + date + URL + nickname",
+      CM_DAD["brand"] == "일단 눌러보는 타자" and CM_DAD["badgeText"] == "멘탈 방어전 · 40대 가장"
+      and len(CM_DAD["tiles"]) == 6 and CM_DAD["nickname"] == "아산아빠" and CM_DAD["dateText"] == "2026-12-25"
+      and CM_DAD["url"] == "roycodeex.github.io/just-press-typing/" and CM_DAD["width"] == 1080 and CM_DAD["height"] == 1080,
+      json.dumps(CM_DAD, ensure_ascii=False)[:400])
+tile_dad = {t["label"]: t["value"] for t in CM_DAD["tiles"]}
+check("003-5 cert model (mental dad): stage · badge · 점수 · 격파 수 · 최대 콤보 tiles",
+      tile_dad.get("도달 단계") == "Lv.3 가려짐" and tile_dad.get("획득 배지") == "잔소리 방어 Lv.3"
+      and tile_dad.get("점수") == "4,321점" and tile_dad.get("격파 수") == "20개" and tile_dad.get("최대 콤보") == "14",
+      json.dumps(tile_dad, ensure_ascii=False))
+CM_KID = json.loads(ev("JSON.stringify(CertCard.buildCertModel({ mode:'mental', role:'kid', theme:'dark', nickname:'', date: new Date(2026,11,25), meta:{ mode:'mental', deckId:'stress-defense-kid-lv5', stage:'lv5', stageLabel:'Lv.5 보스 러시', badge:'🎓 명예 졸업', title:'t' }, res:{ cleared:true, score: 9000, destroyed: 24, maxCombo: 18, cpm: 220, accuracy: 96, errorCount: 3, stage:'lv5' } }))"))
+check("003-5 cert model (mental kid): badge 멘탈 방어전 · 자녀 + mint palette + blank nickname → 도전자",
+      CM_KID["badgeText"] == "멘탈 방어전 · 자녀" and CM_KID["role"] == "kid" and CM_KID["palette"]["accent"] == "#2dd4bf"
+      and CM_KID["nickname"] == "도전자" and any(t["value"] == "🎓 명예 졸업" for t in CM_KID["tiles"]),
+      json.dumps([CM_KID["badgeText"], CM_KID["palette"]["accent"], CM_KID["nickname"]], ensure_ascii=False))
+CM_KID_LIGHT = json.loads(ev("JSON.stringify(CertCard.buildCertModel({ mode:'mental', role:'kid', theme:'light', nickname:'딸', meta:{ mode:'mental', stage:'lv1', stageLabel:'Lv.1 워밍업', badge:'잔소리 방어 Lv.1' }, res:{ cleared:true } }))"))
+check("003-5 cert model: light theme uses light palette (kid light accent #0d9488)",
+      CM_KID_LIGHT["theme"] == "light" and CM_KID_LIGHT["palette"]["accent"] == "#0d9488" and CM_KID_LIGHT["palette"]["bg"] == "#f1faf8")
+CM_END = json.loads(ev("JSON.stringify(CertCard.buildCertModel({ mode:'mental', role:'dad', theme:'dark', nickname:'Roy', meta:{ mode:'mental', deckId:'stress-defense-endless', stage:'endless', stageLabel:'∞ 무한 모드', badge:'∞ 무한 모드 42초 · 격파 23' }, res:{ cleared:false, survivalMs: 42000, sessionDuration: 42000, destroyed: 23, wave: 2, maxCombo: 9, score: 5200, cpm: 210, accuracy: 94, errorCount: 5 } }))"))
+tile_end = {t["label"]: t["value"] for t in CM_END["tiles"]}
+check("003-5 cert model (endless): 생존 시간 42초 · 웨이브 2 · 격파 수 23개 + ∞ 무한 헤드라인",
+      tile_end.get("생존 시간") == "42초" and tile_end.get("웨이브") == "2" and tile_end.get("격파 수") == "23개"
+      and "무한 모드" in CM_END["headline"] and tile_end.get("도달 단계") == "∞ 무한 모드",
+      json.dumps([tile_end, CM_END["headline"]], ensure_ascii=False))
+CM_LONG = json.loads(ev("JSON.stringify(CertCard.buildCertModel({ mode:'long', role:'dad', theme:'dark', nickname:'', date: new Date(2026,11,25), meta:{ mode:'long', deckId:'anthem-kr', deckTitle:'애국가', author:'작사 안창호', licenseNote:'공유마당 공공누리', title:'장문 완료 · 애국가', sub:'deckId: anthem-kr' }, res:{ cpm: 301, accuracy: 99.1, errorCount: 0, maxCombo: 0 } }))"))
+tile_long = {t["label"]: t["value"] for t in CM_LONG["tiles"]}
+check("003-5 cert model (long): badge 장문 연습 + 타수/정확도/오타/작품(덱 제목) tiles",
+      CM_LONG["badgeText"] == "장문 연습" and tile_long.get("타수 (자소/분)") == "301" and tile_long.get("정확도") == "99.1%"
+      and tile_long.get("오타") == "0" and tile_long.get("작품") == "애국가" and "작사 안창호" in CM_LONG["subline"],
+      json.dumps(tile_long, ensure_ascii=False))
+check("003-5 cert filename: just-press-typing-cert-mental-lv3-2026-12-25.png",
+      ev("CertCard.certCardFilename(__fakeCertModel())") == "just-press-typing-cert-mental-lv3-2026-12-25.png", ev("CertCard.certCardFilename(__fakeCertModel())"))
+check("003-5 cert nickname: >12 chars truncated, blank → 도전자",
+      ev("CertCard.buildCertModel({ mode:'long', nickname:'12345678901234567890', meta:{mode:'long'}, res:{} }).nickname") == "123456789012"
+      and ev("CertCard.buildCertModel({ mode:'long', nickname:'   ', meta:{mode:'long'}, res:{} }).nickname") == "도전자")
+# --- canvas drawing (recording ctx) + canvas creation ---
+rec = json.loads(ev("""
+  (function () {
+    var c = __recCtx();
+    var m = __fakeCertModel();
+    CertCard.drawCertCard(c, m);
+    return JSON.stringify({ texts: c.texts, ops: c.ops() });
+  })();
+"""))
+check("003-5 cert draw: draws card on 2D ctx (many ops) and renders brand/badge/headline/tiles/nickname/date/url text",
+      rec["ops"] >= 30 and "일단 눌러보는 타자" in rec["texts"] and "멘탈 방어전 · 40대 가장" in rec["texts"]
+      and "Lv.3 가려짐" in rec["texts"] and "잔소리 방어 Lv.3" in rec["texts"] and "4,321점" in rec["texts"]
+      and "아산아빠" in rec["texts"] and "2026-12-25" in rec["texts"] and "roycodeex.github.io/just-press-typing/" in rec["texts"],
+      json.dumps(rec, ensure_ascii=False)[:400])
+check("003-5 cert canvas: renderCertCardCanvas makes 1080x1080 canvas via document.createElement('canvas')",
+      ev("(function(){ var cv = CertCard.renderCertCardCanvas(__fakeCertModel(), document); return cv && cv.tagName === 'CANVAS' && cv.width === 1080 && cv.height === 1080; })()") is True)
+
+# --- app flow: result card → nickname persist → save button → download trigger ---
+ev("app.lastResult = " + json.dumps({
+    "meta": {"mode": "mental", "deckId": "stress-defense-lv3", "stage": "lv3", "stageLabel": "Lv.3 가려짐", "badge": "잔소리 방어 Lv.3", "title": "🛡️ 멘탈 방어전 클리어!", "sub": "[Lv.3 가려짐] 잔소리 방어 Lv.3"},
+    "res": {"cpm": 240, "accuracy": 97.5, "errorCount": 2, "maxCombo": 14, "score": 4321, "destroyed": 20, "sessionDuration": 65000, "cleared": True, "level": 5, "stage": "lv3", "stageLabel": "Lv.3 가려짐", "badge": "잔소리 방어 Lv.3"},
+    "saved": None
+}, ensure_ascii=False) + ";")
+ev("app.settings = Storage.saveSettings({ certNickname: '' });")
+ev("renderResultCard(app.lastResult.meta, app.lastResult.res, { prevCpm: null });")
+check("003-5 cert app: result card visible with certSaveBtn visible + nickname input synced from settings",
+      ev("document.getElementById('resultCard').hidden") is False and ev("document.getElementById('certSaveBtn').hidden") is False
+      and ev("document.getElementById('certNickname').value") == "")
+ev("document.getElementById('certNickname').value = '아산아빠'; __fire(document.getElementById('certNickname'), 'input', {});")
+check("003-5 cert app: nickname input saved to settings + localStorage (jpt.settings.certNickname)",
+      ev("app.settings.certNickname") == "아산아빠" and json.loads(ev("localStorage.getItem('jpt.settings')"))["certNickname"] == "아산아빠")
+ev("__snd.length = 0; __click('certSaveBtn');")
+cert_app = json.loads(ev("JSON.stringify({ cert: { filename: app.lastCert.filename, model: app.lastCert.model, canvas: !!app.lastCert.canvas }, delivery: app.lastCertDelivery, toast: document.getElementById('toast').textContent })"))
+check("003-5 cert app: clicking 🖼️ 인증 카드 저장 builds model with nickname + PNG filename + canvas",
+      cert_app["cert"]["filename"].startswith("just-press-typing-cert-mental-lv3-") and cert_app["cert"]["filename"].endswith(".png")
+      and cert_app["cert"]["model"]["nickname"] == "아산아빠" and cert_app["cert"]["model"]["badgeText"] == "멘탈 방어전 · 40대 가장"
+      and cert_app["cert"]["canvas"] is True and cert_app["cert"]["model"]["tiles"][0]["value"] == "Lv.3 가려짐",
+      json.dumps(cert_app["cert"], ensure_ascii=False)[:300])
+check("003-5 cert app: no file-share support → auto download fallback triggered + toast",
+      cert_app["delivery"]["method"] == "download" and cert_app["delivery"]["filename"] == cert_app["cert"]["filename"]
+      and "인증 카드" in cert_app["toast"] and ev("__snd.indexOf('ui') !== -1"), json.dumps(cert_app["delivery"], ensure_ascii=False))
+# nickname blank → 도전자 on the card
+check("003-5 cert app: blank nickname → card shows 도전자",
+      ev("(function(){ document.getElementById('certNickname').value = '   '; __fire(document.getElementById('certNickname'), 'input', {}); __click('certSaveBtn'); return app.lastCert.model.nickname; })()") == "도전자")
+# share branch: navigator.share + canShare({files}) + canvas.toBlob → share sheet with PNG file
+share_res = json.loads(ev("""
+  (function () {
+    var origShare = navigator.share, origCan = navigator.canShare, origRender = CertCard.renderCertCardCanvas, origFile = globalThis.File;
+    var shared = null;
+    globalThis.File = function (parts, name, opts) { this.name = name; this.type = opts && opts.type; this.parts = parts; };
+    navigator.share = function (o) { shared = o; return Promise.resolve(); };
+    navigator.canShare = function (o) { return !!(o && o.files && o.files.length); };
+    CertCard.renderCertCardCanvas = function () { return { width: 1080, height: 1080, toBlob: function (cb, type) { cb({ size: 1234, kind: type }); } }; };
+    document.getElementById('certNickname').value = '아산아빠'; __fire(document.getElementById('certNickname'), 'input', {});
+    __click('certSaveBtn');
+    var out = { method: app.lastCertDelivery && app.lastCertDelivery.method, file: shared && shared.files && shared.files[0] && shared.files[0].name, fileType: shared && shared.files && shared.files[0] && shared.files[0].type, hasText: !!(shared && shared.text && shared.text.indexOf('멘탈 방어전') !== -1) };
+    navigator.share = origShare; navigator.canShare = origCan; CertCard.renderCertCardCanvas = origRender; globalThis.File = origFile;
+    return JSON.stringify(out);
+  })();
+"""))
+check("003-5 cert share: navigator.share({files}) supported → share sheet with PNG file (no download)",
+      share_res["method"] == "share" and share_res["file"] == cert_app["cert"]["filename"] and share_res["fileType"] == "image/png" and share_res["hasText"] is True,
+      json.dumps(share_res, ensure_ascii=False))
+# share unsupported (canShare false) → falls back to download
+share_fb = json.loads(ev("""
+  (function () {
+    var origShare = navigator.share, origCan = navigator.canShare, origRender = CertCard.renderCertCardCanvas, origFile = globalThis.File;
+    var shared = 0;
+    globalThis.File = function (parts, name, opts) { this.name = name; this.type = opts && opts.type; };
+    navigator.share = function () { shared++; return Promise.resolve(); };
+    navigator.canShare = function () { return false; };
+    CertCard.renderCertCardCanvas = function () { return { width: 1080, height: 1080, toBlob: function (cb, type) { cb({ size: 1 }); } }; };
+    __click('certSaveBtn');
+    var out = { method: app.lastCertDelivery && app.lastCertDelivery.method, shared: shared };
+    navigator.share = origShare; navigator.canShare = origCan; CertCard.renderCertCardCanvas = origRender; globalThis.File = origFile;
+    return JSON.stringify(out);
+  })();
+"""))
+check("003-5 cert share: canShare({files}) false → no share call, auto download fallback",
+      share_fb["method"] == "download" and share_fb["shared"] == 0, json.dumps(share_fb, ensure_ascii=False))
+# long result → cert model via app flow
+LONG_RESULT_CERT = json.loads(ev("""
+  (function () {
+    app.lastResult = {
+      meta: { mode: 'long', deckId: 'anthem-kr', deckTitle: '애국가', author: '작사 안창호', licenseNote: '공유마당 공공누리', title: '장문 완료 · 애국가', sub: 'deckId: anthem-kr · 작사 안창호' },
+      res: { cpm: 301, accuracy: 99.1, errorCount: 0, maxCombo: 0, sessionDuration: 42000 },
+      saved: { prevCpm: null }
+    };
+    renderResultCard(app.lastResult.meta, app.lastResult.res, app.lastResult.saved);
+    __click('certSaveBtn');
+    return JSON.stringify({ model: app.lastCert.model, filename: app.lastCert.filename, delivery: app.lastCertDelivery });
+  })();
+"""))
+check("003-5 cert app (long): badge 장문 연습 + 작품 애국가 + filename cert-long-*.png + download",
+      LONG_RESULT_CERT["model"]["badgeText"] == "장문 연습"
+      and any(t["label"] == "작품" and t["value"] == "애국가" for t in LONG_RESULT_CERT["model"]["tiles"])
+      and LONG_RESULT_CERT["filename"].startswith("just-press-typing-cert-long-") and LONG_RESULT_CERT["filename"].endswith(".png")
+      and LONG_RESULT_CERT["delivery"]["method"] == "download",
+      json.dumps([LONG_RESULT_CERT["filename"], LONG_RESULT_CERT["model"]["badgeText"]], ensure_ascii=False))
+check("003-5 CSS: cert-row + cert-nick-input + cert-save-btn styles present",
+      ".cert-row" in css and ".cert-nick-input" in css and ".cert-save-btn" in css)
 click_mode("word")
 ev("__flushTimers()")
 

@@ -67,6 +67,111 @@ const DEFAULT_BOSSES = ["연말정산", "전사장애", "총체적난국", "감�
 const DEFAULT_QUIP_FALLBACK = ["휴, 하나 날렸다!", "속이 다 시원하네!", "오늘도 버틴다!", "멘탈 방어 성공!"];
 const DEFAULT_FEVER = { threshold: 5, durationMs: 6000, extendMs: 1500, maxMs: 10000, multiplier: 3 };
 
+// ---- 003-5: 5단계 + 무한 모드 (기존 Lv.1 은 003-4 규칙 그대로) ----
+const GOOD_BONUS_DEFAULT = 80; // 좋은 단어를 치지 않고 바닥으로 보내면 주는 보너스 점수
+const REVEAL_FRAC = 0.72; // 바닥선의 72% 아래(가까운 구간)에 오면 가려짐 자동 해제
+const HIDE_FADE_START = 0.52; // 가림이 서서히 걷히기 시작하는 높이 비율
+const FAKE_TRIGGER_FRAC = 0.42; // 페이크 가속이 터지는 높이 비율 (느리다 훅 빨라짐)
+const FAKE_SLOW_FACTOR = 0.72; // 페이크 구간 초기 속도
+const FAKE_FAST_MUL = 1.7; // 페이크 가속 시 속도 배수
+const THOUGHT_POPUP_MS = 2200; // Lv.5+ 반투명 속마음 팝업 유지 시간
+const ENDLESS_WAVE_WORDS = 20; // 무한 모드: 20격파마다 웨이브 +1 (속도·동시 낙하 상승)
+const ENDLESS_BASE_MUL = 1.75;
+const ENDLESS_MUL_STEP = 0.12;
+const ENDLESS_BASE_CONCURRENT = 4;
+const ENDLESS_MAX_CONCURRENT = 7;
+
+const HIDE_MIX = { fog: 0.4, blink: 0.3, tail: 0.3 };
+
+/**
+ * 단계별 파라미터. Lv.1 은 003-4 이전 규칙과 완전히 같다(테스트·기존 기록 호환).
+ *  speedMul     : 기본 낙하 속도 배율 (levelSpeed × speedMul)
+ *  concurrent   : 동시에 떠 있을 수 있는 일반 단어 수(특수·보스도 같은 슬롯이 비어야 생성)
+ *  hideRate     : 일반 단어가 가려질 확률 / hideMix = fog·blink·tail 비율
+ *  swayRate     : 좌우 흔들림(지그재그) 확률 / swayAmp = 진폭(px)
+ *  goodRate     : 좋은(함정) 단어 등장 확률 (Lv.4+)
+ *  fakeAccelRate: 페이크 가속 확률 (Lv.4+)
+ *  bossCadence  : 보스 등장 간격(격파 수) / specialCadence : 특수 아이템 등장 간격(격파 수)
+ *  thoughtPopups: 반투명 속마음 팝업 (Lv.5+) / compositeSway: 가려진 단어도 흔들림 (Lv.5+)
+ */
+export const MENTAL_STAGES = [
+  {
+    id: "lv1", num: 1, name: "워밍업", label: "Lv.1 워밍업",
+    speedMul: 1.0, concurrent: 2,
+    hideRate: 0, hideMix: null, swayRate: 0, swayAmp: 0,
+    goodRate: 0, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0,
+    bossCadence: BOSS_KILL_CADENCE, specialCadence: SPECIAL_KILL_CADENCE,
+    thoughtPopups: false, compositeSway: false, bossSway: false,
+    spawnBaseMs: 1500, spawnMinMs: 650, spawnStepMs: 110,
+    badge: "잔소리 방어 Lv.1"
+  },
+  {
+    id: "lv2", num: 2, name: "가속", label: "Lv.2 가속",
+    speedMul: 1.3, concurrent: 3,
+    hideRate: 0, hideMix: null, swayRate: 0.28, swayAmp: 10,
+    goodRate: 0, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0,
+    bossCadence: 8, specialCadence: 5,
+    thoughtPopups: false, compositeSway: false, bossSway: false,
+    spawnBaseMs: 1400, spawnMinMs: 620, spawnStepMs: 110,
+    badge: "잔소리 방어 Lv.2"
+  },
+  {
+    id: "lv3", num: 3, name: "가려짐", label: "Lv.3 가려짐",
+    speedMul: 1.45, concurrent: 3,
+    hideRate: 0.45, hideMix: HIDE_MIX, swayRate: 0.12, swayAmp: 8,
+    goodRate: 0, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0,
+    bossCadence: 8, specialCadence: 5,
+    thoughtPopups: false, compositeSway: false, bossSway: false,
+    spawnBaseMs: 1350, spawnMinMs: 600, spawnStepMs: 110,
+    badge: "잔소리 방어 Lv.3"
+  },
+  {
+    id: "lv4", num: 4, name: "함정·혼란", label: "Lv.4 함정·혼란",
+    speedMul: 1.6, concurrent: 4,
+    hideRate: 0.35, hideMix: HIDE_MIX, swayRate: 0.15, swayAmp: 9,
+    goodRate: 0.22, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0.15,
+    bossCadence: 7, specialCadence: 6,
+    thoughtPopups: false, compositeSway: false, bossSway: false,
+    spawnBaseMs: 1250, spawnMinMs: 560, spawnStepMs: 110,
+    badge: "잔소리 방어 Lv.4"
+  },
+  {
+    id: "lv5", num: 5, name: "보스 러시", label: "Lv.5 보스 러시",
+    speedMul: 1.75, concurrent: 4,
+    hideRate: 0.5, hideMix: HIDE_MIX, swayRate: 0.35, swayAmp: 10,
+    goodRate: 0.2, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0.15,
+    bossCadence: 5, specialCadence: 6,
+    thoughtPopups: true, compositeSway: true, bossSway: true,
+    spawnBaseMs: 1150, spawnMinMs: 520, spawnStepMs: 110,
+    badge: "명예 졸업", graduate: true
+  },
+  {
+    id: "endless", num: 6, name: "무한 모드", label: "∞ 무한 모드",
+    speedMul: ENDLESS_BASE_MUL, concurrent: ENDLESS_BASE_CONCURRENT,
+    hideRate: 0.5, hideMix: HIDE_MIX, swayRate: 0.35, swayAmp: 10,
+    goodRate: 0.2, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0.15,
+    bossCadence: 6, specialCadence: 6,
+    thoughtPopups: true, compositeSway: true, bossSway: true,
+    spawnBaseMs: 1100, spawnMinMs: 480, spawnStepMs: 110,
+    endless: true, badge: "무한 모드"
+  }
+];
+
+/** id 로 스테이지 설정 찾기 (없으면 Lv.1) */
+export function getMentalStage(stageId) {
+  for (let i = 0; i < MENTAL_STAGES.length; i++) {
+    if (MENTAL_STAGES[i].id === stageId) return MENTAL_STAGES[i];
+  }
+  return MENTAL_STAGES[0];
+}
+
+/** UI 용 복사본 목록 */
+export function getMentalStages() {
+  return MENTAL_STAGES.map(function (s) { return Object.assign({}, s); });
+}
+
+const GOOD_COLORS = { badge: "🌿", fill: "#064e3b", fillLocked: "rgba(6,78,59,0.94)", stroke: "#34d399", glow: "#10b981", text: "#ecfdf5", cap: "#a7f3d0" };
+
 function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
@@ -156,6 +261,53 @@ export function createMentalDefense(options) {
   let lastBossHit = null;
   let lastBossDown = null;
   let lastDangerTags = 0; // 마지막 draw 에서 DANGER 태그를 그린 단어 수
+  // ---- 003-5 단계 상태 ----
+  let stage = MENTAL_STAGES[0];
+  let lastGoodSent = null;
+  let lastGoodMistake = null;
+  let lastFakeTrigger = null;
+
+  /* ---------------- 스테이지 파라미터 ---------------- */
+
+  function currentWave() {
+    if (!stage.endless || !game) return 1;
+    return 1 + Math.floor(game.destroyed / ENDLESS_WAVE_WORDS);
+  }
+
+  function stageSpeedMul() {
+    if (stage.endless) return ENDLESS_BASE_MUL + ENDLESS_MUL_STEP * (currentWave() - 1);
+    return stage.speedMul;
+  }
+
+  function stageConcurrent() {
+    if (stage.endless) return Math.min(ENDLESS_MAX_CONCURRENT, ENDLESS_BASE_CONCURRENT + Math.floor((currentWave() - 1) / 2));
+    return stage.concurrent;
+  }
+
+  function stageBossCadence() {
+    return stage.bossCadence || BOSS_KILL_CADENCE;
+  }
+
+  function stageSpecialCadence() {
+    return stage.specialCadence || SPECIAL_KILL_CADENCE;
+  }
+
+  function stageSpawnInterval(level) {
+    return Math.max(stage.spawnMinMs || 650, (stage.spawnBaseMs || 1500) - (level - 1) * (stage.spawnStepMs || 110));
+  }
+
+  function stageGoodBonus() {
+    return typeof stage.goodBonus === "number" ? stage.goodBonus : GOOD_BONUS_DEFAULT;
+  }
+
+  function stageBadge(clearedNow) {
+    if (stage.endless) {
+      const secs = Math.round((game ? Math.max(0, (game.endTime || Date.now()) - game.startTime) : 0) / 1000);
+      return "∞ 무한 모드 " + secs + "초 · 격파 " + (game ? game.destroyed : 0);
+    }
+    if (clearedNow) return stage.graduate ? "🎓 명예 졸업" : (stage.badge || ("잔소리 방어 Lv." + stage.num));
+    return "도달 " + stage.label;
+  }
 
   /* ---------------- 설정 (data/stressWords.json 확장 키) ---------------- */
 
@@ -255,6 +407,7 @@ export function createMentalDefense(options) {
     }
     // 화면 밖으로 나간 단어는 안쪽으로 다시 배치
     drops.forEach(function (d) {
+      if (typeof d.baseX === "number") d.baseX = clamp(d.baseX, 6, Math.max(6, width - d.w - 6));
       d.x = clamp(d.x, 6, Math.max(6, width - d.w - 6));
     });
   }
@@ -273,6 +426,8 @@ export function createMentalDefense(options) {
       mistakes: 0,
       dropped: 0,
       jamo: 0,
+      goodPassed: 0,
+      goodMistakes: 0,
       startTime: Date.now(),
       endTime: 0
     };
@@ -308,6 +463,9 @@ export function createMentalDefense(options) {
     lastNuke = null;
     lastBossHit = null;
     lastBossDown = null;
+    lastGoodSent = null;
+    lastGoodMistake = null;
+    lastFakeTrigger = null;
     if (input) input.value = "";
     updateMirror("");
     syncWrapFx();
@@ -354,8 +512,17 @@ export function createMentalDefense(options) {
       errorCount: s.errors,
       maxCombo: game ? game.maxCombo : 0,
       sessionDuration: Math.max(0, end - start),
+      survivalMs: Math.max(0, end - start),
       destroyed: game ? game.destroyed : 0,
-      level: game ? game.level : 1
+      level: game ? game.level : 1,
+      stage: stage.id,
+      stageName: stage.name,
+      stageLabel: stage.label,
+      stageNum: stage.num,
+      wave: currentWave(),
+      goodPassed: game ? game.goodPassed : 0,
+      goodMistakes: game ? game.goodMistakes : 0,
+      badge: stageBadge(state === "cleared")
     };
   }
 
@@ -496,7 +663,25 @@ export function createMentalDefense(options) {
     return false;
   }
 
-  /** 일반 스트레스 단어 생성 */
+  function countKind(kind) {
+    let n = 0;
+    for (let i = 0; i < drops.length; i++) {
+      if (drops[i].kind === kind) n += 1;
+    }
+    return n;
+  }
+
+  /** 가려짐 종류 뽑기 (Lv.3+): fog(안개) · blink(점멸) · tail(뒷글자) */
+  function rollHide() {
+    if (!stage.hideRate || Math.random() >= stage.hideRate) return null;
+    const mix = stage.hideMix || HIDE_MIX;
+    const r = Math.random();
+    if (r < (mix.fog || 0)) return "fog";
+    if (r < (mix.fog || 0) + (mix.blink || 0)) return "blink";
+    return "tail";
+  }
+
+  /** 일반 스트레스 단어 생성 (Lv.2+ 흔들림 · Lv.3+ 가려짐 · Lv.4+ 페이크 가속) */
   function spawnDrop() {
     const word = pickWord();
     if (!word) return false;
@@ -504,17 +689,67 @@ export function createMentalDefense(options) {
     const w = Math.ceil(ctx.measureText(word).width) + 30;
     const h = 38;
     const x = 6 + Math.random() * Math.max(1, width - w - 12);
-    const base = levelSpeed(game.level);
+    const base = levelSpeed(game.level) * stageSpeedMul();
     const vy = base * (0.85 + Math.random() * 0.3);
+    // Lv.1 은 아래 추가 난수가 전혀 소비되지 않아 예전과 완전히 같은 낙하를 만든다.
+    const hide = rollHide();
+    let sway = 0;
+    if (stage.swayRate > 0) {
+      if (hide && stage.compositeSway) sway = stage.swayAmp || 8;
+      else if (Math.random() < stage.swayRate) sway = (stage.swayAmp || 8) * (0.7 + Math.random() * 0.6);
+    }
+    const fake = stage.fakeAccelRate > 0 && Math.random() < stage.fakeAccelRate;
     drops.push({
       id: ++dropSeq,
       kind: "word",
       word: word,
       x: x,
+      baseX: x,
       y: -h - 4,
       w: w,
       h: h,
-      vy: vy,
+      vy: fake ? vy * FAKE_SLOW_FACTOR : vy,
+      baseVy: vy,
+      fake: !!fake,
+      fakeDone: false,
+      sway: sway,
+      swayPhase: Math.random() * Math.PI * 2,
+      swayFreq: 1.6 + Math.random() * 1.2,
+      hide: hide,
+      danger: false
+    });
+    return true;
+  }
+
+  /** 좋은(함정) 단어 생성 — Lv.4+ (치지 말고 바닥으로 보내면 보너스) */
+  function spawnGood() {
+    const list = (extras().goodWords || []).filter(function (w) {
+      return typeof w === "string" && w.length > 0;
+    });
+    if (!list.length) return false;
+    const onScreen = {};
+    drops.forEach(function (d) { onScreen[d.word] = true; });
+    let candidates = list.filter(function (w) { return !onScreen[w]; });
+    if (!candidates.length) candidates = list;
+    const word = candidates[Math.floor(Math.random() * candidates.length)];
+    ctx.font = "800 19px " + FONT_STACK;
+    const w = Math.ceil(ctx.measureText(word).width) + 64;
+    const h = 40;
+    const x = 6 + Math.random() * Math.max(1, width - w - 12);
+    const base = levelSpeed(game.level) * stageSpeedMul();
+    drops.push({
+      id: ++dropSeq,
+      kind: "good",
+      word: word,
+      icon: GOOD_COLORS.badge,
+      x: x,
+      baseX: x,
+      y: -h - 4,
+      w: w,
+      h: h,
+      vy: base * (0.8 + Math.random() * 0.2),
+      sway: 0,
+      hide: null,
       danger: false
     });
     return true;
@@ -531,7 +766,7 @@ export function createMentalDefense(options) {
     const w = Math.ceil(ctx.measureText(def.word).width) + 56;
     const h = 42;
     const x = 6 + Math.random() * Math.max(1, width - w - 14);
-    const base = levelSpeed(game.level);
+    const base = levelSpeed(game.level) * stageSpeedMul();
     drops.push({
       id: ++dropSeq,
       kind: "special",
@@ -541,6 +776,7 @@ export function createMentalDefense(options) {
       def: def,
       word: def.word,
       x: x,
+      baseX: x,
       y: -h - 4,
       w: w,
       h: h,
@@ -563,30 +799,41 @@ export function createMentalDefense(options) {
     const h = 58;
     const maxHp = word.length >= 5 ? 3 : 2;
     const x = 6 + Math.random() * Math.max(1, width - w - 14);
-    const base = levelSpeed(game.level);
+    const base = levelSpeed(game.level) * stageSpeedMul();
     drops.push({
       id: ++dropSeq,
       kind: "boss",
       word: word,
       x: x,
+      baseX: x,
       y: -h - 16,
       w: w,
       h: h,
       vy: base * 0.78,
       hp: maxHp,
       maxHp: maxHp,
+      sway: stage.bossSway ? 8 : 0,
+      swayPhase: Math.random() * Math.PI * 2,
+      swayFreq: 1.2,
+      hide: null,
       danger: false
     });
     return true;
   }
 
-  /** 다음 생성물 결정: 보스(대기 중) → 특수 아이템(4격파마다) → 일반 단어 */
+  /** 다음 생성물 결정: 보스(대기 중) → 특수 아이템 → 좋은 단어(함정) → 일반 단어 */
   function spawnNext() {
+    // 동시 낙하 슬롯: 일반 단어 + 좋은 단어 수가 단계 한도를 넘으면 새로 만들지 않는다.
+    const wordsOn = countKind("word") + countKind("good");
+    if (wordsOn >= stageConcurrent()) return;
     if (pendingBoss && !hasKind("boss") && !hasKind("special")) {
       if (spawnBoss()) return;
     }
-    if (killsSinceSpecial >= SPECIAL_KILL_CADENCE && !hasKind("special") && !hasKind("boss") && !pendingBoss) {
+    if (killsSinceSpecial >= stageSpecialCadence() && !hasKind("special") && !hasKind("boss") && !pendingBoss) {
       if (spawnSpecial()) return;
+    }
+    if (stage.goodRate > 0 && !hasKind("good") && Math.random() < stage.goodRate) {
+      if (spawnGood()) return;
     }
     spawnDrop();
   }
@@ -639,6 +886,22 @@ export function createMentalDefense(options) {
 
   /* ---------------- 40대 속마음 팝업 ---------------- */
 
+  function pushPopup(text, x, y, kind, big) {
+    if (!text) return;
+    const ms = big ? THOUGHT_POPUP_MS : POPUP_DURATION_MS;
+    const life = ms / 1000;
+    popups.push({
+      text: String(text),
+      x: x,
+      y: y,
+      life: life,
+      maxLife: life,
+      kind: kind || "word",
+      big: !!big
+    });
+    if (popups.length > 6) popups.shift();
+  }
+
   function spawnQuip(word, cx, cy, isBoss) {
     const ex = extras();
     const quips = ex.quips || {};
@@ -651,16 +914,8 @@ export function createMentalDefense(options) {
       text = fb[Math.floor(Math.random() * fb.length)];
     }
     if (!text) return;
-    const life = POPUP_DURATION_MS / 1000;
-    popups.push({
-      text: String(text),
-      x: cx,
-      y: cy - 24,
-      life: life,
-      maxLife: life,
-      kind: isBoss ? "boss" : "word"
-    });
-    if (popups.length > 6) popups.shift();
+    // Lv.5+: 반투명 속마음 팝업이 화면 일부를 더 길게 덮는다
+    pushPopup(text, cx, cy - 24, isBoss ? "boss" : "word", !!stage.thoughtPopups);
   }
 
   /* ---------------- 입력 판정 ---------------- */
@@ -783,7 +1038,9 @@ export function createMentalDefense(options) {
     const lock = currentLockOn();
     if (!lock) return false;
     const word = lock.word;
-    if (lock.kind === "boss" && lock.hp > 1) {
+    if (lock.kind === "good") {
+      punishGood(lock);
+    } else if (lock.kind === "boss" && lock.hp > 1) {
       hitBoss(lock);
     } else if (lock.kind === "special") {
       destroySpecial(lock);
@@ -793,6 +1050,29 @@ export function createMentalDefense(options) {
     // 조합 여부와 관계없이 격파(타격) 직후에는 OS IME 꼬리를 강제로 끊고 억제한다.
     forceClearIme(word);
     return true;
+  }
+
+  /** 좋은(함정) 단어를 실수로 입력해 제출한 경우: 목숨 -1 · 실수 팝업 (Lv.4+) */
+  function punishGood(drop) {
+    const idx = drops.indexOf(drop);
+    if (idx !== -1) drops.splice(idx, 1);
+    if (!game) return;
+    game.mistakes += 1;
+    game.goodMistakes += 1;
+    game.dropped += 0;
+    game.combo = 0;
+    feverRemainingMs = 0;
+    game.lives -= 1;
+    lastGoodMistake = { word: drop.word, lives: game.lives };
+    const cx = drop.x + drop.w / 2;
+    const cy = drop.y + drop.h / 2;
+    pushPopup("앗! 좋은 말이었어요 — 치지 마세요!", cx, cy - 10, "goodBad", false);
+    pushRing(cx, cy, colors.wrong, 220, 0.4, 4);
+    if (sound.playMiss) sound.playMiss();
+    shake(9, 300);
+    setInputValue("");
+    pushStats();
+    if (game.lives <= 0) gameOver();
   }
 
   function missTyped(v) {
@@ -853,7 +1133,7 @@ export function createMentalDefense(options) {
     if (game.combo > game.maxCombo) game.maxCombo = game.combo;
     killsSinceBoss += 1;
     killsSinceSpecial += 1;
-    if (killsSinceBoss >= BOSS_KILL_CADENCE) pendingBoss = true;
+    if (killsSinceBoss >= stageBossCadence()) pendingBoss = true;
 
     const feverNow = onKillFever();
     const tier = comboScore();
@@ -878,9 +1158,19 @@ export function createMentalDefense(options) {
     setInputValue("");
     pushStats();
 
-    if (game.stress <= 0) {
-      clearGame();
+    maybeClear();
+  }
+
+  /** 스트레스 0% 달성 시: 일반 단계는 클리어, 무한 모드는 계속 진행(0% 고정) */
+  function maybeClear() {
+    if (!game || game.stress > 0) return false;
+    if (stage.endless) {
+      game.stress = 0;
+      pushStats();
+      return false;
     }
+    clearGame();
+    return true;
   }
 
   /** 특수 아이템 단어 격파: 칼퇴(슬로우) · 연차(전체 소거) · 보너스(회복) */
@@ -893,7 +1183,7 @@ export function createMentalDefense(options) {
     game.combo += 1;
     if (game.combo > game.maxCombo) game.maxCombo = game.combo;
     killsSinceBoss += 1;
-    if (killsSinceBoss >= BOSS_KILL_CADENCE) pendingBoss = true;
+    if (killsSinceBoss >= stageBossCadence()) pendingBoss = true;
 
     const feverNow = onKillFever();
     const tier = comboScore();
@@ -933,7 +1223,7 @@ export function createMentalDefense(options) {
     syncWrapFx();
     updateFxHud();
     pushStats();
-    if (game.stress <= 0) clearGame();
+    maybeClear();
   }
 
   /** 연차: 화면에 떠 있는 모든 스트레스 단어를 동시에 소거 (파편은 살짝 시차를 두고 터짐) */
@@ -963,7 +1253,7 @@ export function createMentalDefense(options) {
       if (game.combo > game.maxCombo) game.maxCombo = game.combo;
       killsSinceBoss += 1;
       killsSinceSpecial += 1;
-      if (killsSinceBoss >= BOSS_KILL_CADENCE) pendingBoss = true;
+      if (killsSinceBoss >= stageBossCadence()) pendingBoss = true;
 
       const feverNow = onKillFever();
       const tier = comboScore();
@@ -1057,7 +1347,7 @@ export function createMentalDefense(options) {
 
     setInputValue("");
     pushStats();
-    if (game.stress <= 0) clearGame();
+    maybeClear();
   }
 
   function clearGame() {
@@ -1191,7 +1481,7 @@ export function createMentalDefense(options) {
       }
 
       spawnTimer += dt;
-      const interval = spawnInterval(game.level);
+      const interval = stageSpawnInterval(game.level);
       if (spawnTimer >= interval && drops.length < MAX_DROPS) {
         spawnTimer = 0;
         spawnNext();
@@ -1202,15 +1492,29 @@ export function createMentalDefense(options) {
       const dangerLine = floor - dangerDepth;
       const slowOn = slowRemainingMs > 0;
       const speedScale = slowOn ? activeSlowFactor : 1;
+      const fakeTriggerY = floor * FAKE_TRIGGER_FRAC;
+      const reduced = prefersReducedMotion();
       const missed = [];
       for (let i = 0; i < drops.length; i++) {
         const d = drops[i];
+        // Lv.4+ 페이크 가속: 느리게 내려오다 일정 높이에서 훅 빨라진다
+        if (d.fake && !d.fakeDone && d.y >= fakeTriggerY) {
+          d.fakeDone = true;
+          d.vy = (d.baseVy || d.vy) * FAKE_FAST_MUL;
+          lastFakeTrigger = { word: d.word, y: d.y };
+        }
+        // Lv.2+ 좌우 흔들림(지그재그) — 움직임 최소화 설정이면 멈춤
+        if (d.sway > 0 && !reduced) {
+          const t = (clockMs + d.swayPhase * 1000) / 1000;
+          d.x = clamp(d.baseX + Math.sin(t * d.swayFreq * Math.PI) * d.sway, 6, Math.max(6, width - d.w - 6));
+        }
         d.y += d.vy * speedScale * (dt / 1000);
         d.danger = d.y + d.h >= dangerLine;
         if (d.y + d.h >= floor) missed.push(d);
       }
       if (missed.length) {
         let penalty = false;
+        let goodPassedNow = false;
         for (let i = 0; i < missed.length; i++) {
           const d = missed[i];
           const idx = drops.indexOf(d);
@@ -1218,6 +1522,20 @@ export function createMentalDefense(options) {
           if (d.kind === "special") {
             // 특수 아이템은 놓쳐도 벌점 없음 — 살짝 사라질 뿐
             pushRing(d.x + d.w / 2, floor - 8, "#94a3b8", 140, 0.32, 2);
+            continue;
+          }
+          if (d.kind === "good") {
+            // 좋은(함정) 단어를 치지 않고 바닥으로 보내면 보너스 점수 + “잘 넘겼어요!” 팝업
+            const bonus = stageGoodBonus();
+            game.score += bonus;
+            game.goodPassed += 1;
+            goodPassedNow = true;
+            lastGoodSent = { word: d.word, bonus: bonus };
+            const gx = d.x + d.w / 2;
+            spawnBurst(gx, floor - 10, 2, 16, { palette: HEAL_COLORS, skipRing: true });
+            pushRing(gx, floor - 10, GOOD_COLORS.stroke, 200, 0.42, 3);
+            pushPopup("잘 넘겼어요! +" + bonus, gx, floor - 34, "good", false);
+            if (sound.playSpecial) sound.playSpecial("heal");
             continue;
           }
           penalty = true;
@@ -1242,6 +1560,9 @@ export function createMentalDefense(options) {
           if (game.lives <= 0) {
             gameOver();
           }
+        } else if (goodPassedNow) {
+          setInputValue("");
+          pushStats();
         } else {
           syncWrapFx();
         }
@@ -1418,6 +1739,74 @@ export function createMentalDefense(options) {
     }
   }
 
+  /* ---------------- 가려짐(안개·점멸·뒷글자) 판정 ---------------- */
+
+  function revealLineY() {
+    return (height - FLOOR_INSET) * REVEAL_FRAC;
+  }
+
+  /** 락온·입력 중이거나 바닥선 72% 아래(가까운 구간)면 자동으로 선명해진다 */
+  function isDropRevealed(d, activeTyping) {
+    if (!d.hide) return true;
+    if (activeTyping) return true;
+    return (d.y + d.h) >= revealLineY();
+  }
+
+  /** 가려진 일반 단어의 표시 알파 (1 = 완전 선명) */
+  function hideAlphaFor(d, activeTyping, now) {
+    if (!d.hide || activeTyping) return 1;
+    const floor = height - FLOOR_INSET;
+    const revealLine = floor * REVEAL_FRAC;
+    if (d.y + d.h >= revealLine) return 1;
+    const fadeFrom = floor * HIDE_FADE_START;
+    const t = clamp(((d.y + d.h) - fadeFrom) / Math.max(1, revealLine - fadeFrom), 0, 1);
+    if (d.hide === "fog") return 0.45 + 0.55 * t;
+    if (d.hide === "blink") {
+      if (prefersReducedMotion()) return 0.6 + 0.4 * t;
+      const blink = 0.5 + 0.5 * Math.sin(now / 95 + d.id * 1.3);
+      return (0.3 + 0.7 * blink) * (0.75 + 0.25 * t);
+    }
+    return 1; // tail: 알파는 그대로, 마지막 글자만 ◼ 로 가림
+  }
+
+  function maskTail(word) {
+    if (!word || word.length < 2) return "◼";
+    return word.slice(0, -1) + "◼";
+  }
+
+  /** 좋은(함정) 단어: 차분한 초록 보호 테두리 + 🌿 배지 (특수 아이템의 골드·네온 ★ 와 분리) */
+  function drawGoodDrop(d, isLocked, danger, now, cx, cy) {
+    const pulse = 0.5 + 0.5 * Math.sin(now / 160);
+    ctx.save();
+    if (isLocked) {
+      const lp = 0.5 + 0.5 * Math.sin(now / 110);
+      ctx.shadowColor = colors.wrong;
+      ctx.shadowBlur = 18 + lp * 12;
+      ctx.strokeStyle = colors.wrong;
+      ctx.lineWidth = 2.5;
+      roundRectPath(ctx, d.x - 5, d.y - 5, d.w + 10, d.h + 10, 24);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    ctx.shadowColor = GOOD_COLORS.glow;
+    ctx.shadowBlur = 10 + pulse * 8;
+    roundRectPath(ctx, d.x, d.y, d.w, d.h, 21);
+    ctx.fillStyle = GOOD_COLORS.fill;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = isLocked ? 3 : 2;
+    ctx.strokeStyle = isLocked ? colors.wrong : GOOD_COLORS.stroke;
+    ctx.stroke();
+    ctx.fillStyle = GOOD_COLORS.text;
+    ctx.fillText(d.icon || GOOD_COLORS.badge, d.x + 18, cy + 1);
+    ctx.fillText(d.word, cx + 12, cy + 1);
+    ctx.font = "800 11px " + FONT_STACK;
+    ctx.fillStyle = isLocked ? colors.wrong : GOOD_COLORS.cap;
+    ctx.fillText(isLocked ? "치지 마세요! 그냥 보내기" : "🌿 치지 말고 보내기", cx, d.y - 9);
+    if (danger) drawDangerTag(cx, d.y - 25);
+    ctx.restore();
+  }
+
   function drawDrops() {
     const baseFont = "800 19px " + FONT_STACK;
     const specialFont = "800 20px " + FONT_STACK;
@@ -1432,6 +1821,7 @@ export function createMentalDefense(options) {
       const danger = !!d.danger;
       const isBoss = d.kind === "boss";
       const isSpecial = d.kind === "special";
+      const isGood = d.kind === "good";
       if (danger) lastDangerTags += 1;
 
       ctx.save();
@@ -1457,9 +1847,14 @@ export function createMentalDefense(options) {
         ctx.restore();
         continue;
       }
+      if (isGood) {
+        drawGoodDrop(d, isLocked, danger, now, cx, cy);
+        ctx.restore();
+        continue;
+      }
 
       if (isLocked) {
-        // 락온: 앰버/골드 타깃 글로우 + 바깥 조준선 + "Enter / Space!" 캡션
+        // 락온: 앰버/골드 타깃 글로우 + 바깥 조준선 + "Enter / Space!" 캡션 (가려짐은 자동으로 걷힘)
         const pulse = 0.5 + 0.5 * Math.sin(now / 110);
         ctx.shadowColor = colors.gold;
         ctx.shadowBlur = 18 + pulse * 12;
@@ -1484,6 +1879,12 @@ export function createMentalDefense(options) {
         continue;
       }
 
+      const activeTyping = !!isPrefix;
+      const hideAlpha = hideAlphaFor(d, activeTyping, now);
+      const masked = !!d.hide && d.hide === "tail" && !isDropRevealed(d, activeTyping);
+      const shownWord = masked ? maskTail(d.word) : d.word;
+
+      ctx.globalAlpha = hideAlpha;
       if (isPrefix) {
         ctx.shadowColor = colors.composing;
         ctx.shadowBlur = 10;
@@ -1494,16 +1895,42 @@ export function createMentalDefense(options) {
       ctx.shadowBlur = 0;
       ctx.lineWidth = 1.5;
       if (isPrefix) ctx.strokeStyle = colors.composing;
+      else if (attemptRevealHint(d)) ctx.strokeStyle = colors.ok;
       else if (danger) ctx.strokeStyle = colors.wrong;
       else if (slowRemainingMs > 0) ctx.strokeStyle = "#67e8f9";
       else ctx.strokeStyle = colors.border;
       ctx.stroke();
 
       ctx.fillStyle = danger ? colors.wrong : colors.fg;
-      ctx.fillText(d.word, cx, cy + 1);
-      if (danger) drawDangerTag(cx, d.y - 11);
+      ctx.fillText(shownWord, cx, cy + 1);
+
+      // 안개형: 반투명 안개가 흘러다닌다 (락온/하단 근접 시 걷힘). 점멸형은 알파가 깜빡인다.
+      if (d.hide === "fog" && hideAlpha < 1) {
+        ctx.save();
+        const drift = prefersReducedMotion() ? 0 : Math.sin(now / 420 + d.id) * 9;
+        ctx.globalAlpha = 0.34 * (1 - clamp((hideAlpha - 0.45) / 0.55, 0, 1)) + 0.06;
+        ctx.fillStyle = "#cbd5e1";
+        roundRectPath(ctx, d.x + 4 + drift, d.y + 5, Math.max(10, d.w - 8), d.h - 10, 14);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (masked) {
+        // 뒷글자 가림: 가려진 마지막 글자 자리에 작은 자물쇠 느낌의 점 표시
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = colors.muted;
+        ctx.font = "800 10px " + FONT_STACK;
+        ctx.fillText("뒷글자 가림", cx, d.y - 8);
+        ctx.restore();
+      }
+      if (danger) drawDangerTag(cx, d.y - (masked ? 22 : 11));
       ctx.restore();
     }
+  }
+
+  /** 가려진 단어가 하단 근접 구간(72% 아래)에 들어와 자동으로 선명해졌는지 */
+  function attemptRevealHint(d) {
+    return !!d.hide && (d.y + d.h) >= revealLineY() && (d.y + d.h) < (height - FLOOR_INSET) - 1;
   }
 
   function drawFloor() {
@@ -1567,23 +1994,32 @@ export function createMentalDefense(options) {
       const lifeRatio = clamp(p.life / p.maxLife, 0, 1);
       const age = p.maxLife - p.life;
       const pop = age < 0.14 ? 0.82 + 0.18 * (age / 0.14) : 1;
+      const big = !!p.big;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, lifeRatio * 2.2);
-      ctx.font = "800 13px " + FONT_STACK;
+      // Lv.5+ 속마음 팝업은 반투명하게 화면 일부를 더 길게 가린다
+      ctx.globalAlpha = (big ? 0.62 : 1) * Math.min(1, lifeRatio * 2.2);
+      ctx.font = (big ? "800 15px " : "800 13px ") + FONT_STACK;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const tw = Math.ceil(ctx.measureText(p.text).width);
-      const bw = (tw + 22) * pop;
-      const bh = 24 * pop;
+      const bw = (tw + (big ? 30 : 22)) * pop;
+      const bh = (big ? 32 : 24) * pop;
       const bx = clamp(p.x - bw / 2, 4, Math.max(4, width - bw - 4));
       const by = p.y - bh / 2;
-      roundRectPath(ctx, bx, by, bw, bh, 12 * pop);
-      ctx.fillStyle = p.kind === "boss" ? "rgba(69,26,3,0.92)" : "rgba(17,24,39,0.88)";
+      roundRectPath(ctx, bx, by, bw, bh, (big ? 15 : 12) * pop);
+      let bg = "rgba(17,24,39,0.88)";
+      let border = "rgba(253,224,71,0.65)";
+      let fg = "#fff7ed";
+      if (p.kind === "boss") { bg = "rgba(69,26,3,0.92)"; border = "#fbbf24"; }
+      else if (p.kind === "good") { bg = "rgba(6,78,59,0.92)"; border = "#34d399"; fg = "#d1fae5"; }
+      else if (p.kind === "goodBad") { bg = "rgba(76,16,19,0.94)"; border = "#f87171"; fg = "#fff1f2"; }
+      if (big) bg = bg.replace(/0\.9\d\)$/, "0.55)");
+      ctx.fillStyle = bg;
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = p.kind === "boss" ? "#fbbf24" : "rgba(253,224,71,0.65)";
+      ctx.strokeStyle = border;
       ctx.stroke();
-      ctx.fillStyle = "#fff7ed";
+      ctx.fillStyle = fg;
       ctx.fillText(p.text, bx + bw / 2, by + bh / 2 + 1);
       ctx.restore();
     }
@@ -1679,7 +2115,8 @@ export function createMentalDefense(options) {
     rafId = globalThis.requestAnimationFrame(loop);
   }
 
-  function start() {
+  function start(stageId) {
+    if (stageId) stage = getMentalStage(stageId);
     resize();
     initRun();
     state = "running";
@@ -1740,8 +2177,21 @@ export function createMentalDefense(options) {
 
   /** 테스트·디버그용 읽기 전용 스냅샷 (직렬화 가능) */
   function getDebug() {
+    const lockedNow = currentLockOn();
+    const revLine = height > 0 ? revealLineY() : 0;
     return {
       state: state,
+      stage: stage.id,
+      stageName: stage.name,
+      stageLabel: stage.label,
+      stageNum: stage.num,
+      speedMul: stageSpeedMul(),
+      concurrent: stageConcurrent(),
+      wave: currentWave(),
+      revealLine: revLine,
+      bossCadence: stageBossCadence(),
+      specialCadence: stageSpecialCadence(),
+      spawnIntervalMs: stageSpawnInterval(game ? game.level : 1),
       stress: game ? game.stress : MAX_STRESS,
       lives: game ? game.lives : LIVES_MAX,
       combo: game ? game.combo : 0,
@@ -1749,7 +2199,10 @@ export function createMentalDefense(options) {
       destroyed: game ? game.destroyed : 0,
       level: game ? game.level : 1,
       score: game ? game.score : 0,
+      goodPassed: game ? game.goodPassed : 0,
+      goodMistakes: game ? game.goodMistakes : 0,
       drops: drops.map(function (d) {
+        const activeTyping = !!(lockedNow === d || (typed && d.word.indexOf(typed) === 0));
         return {
           id: d.id,
           word: d.word,
@@ -1759,15 +2212,22 @@ export function createMentalDefense(options) {
           hp: d.hp || 0,
           maxHp: d.maxHp || 0,
           x: d.x,
+          baseX: typeof d.baseX === "number" ? d.baseX : d.x,
           y: d.y,
           w: d.w,
           h: d.h,
           vy: d.vy,
+          baseVy: d.baseVy || d.vy,
+          hide: d.hide || null,
+          revealed: isDropRevealed(d, activeTyping),
+          sway: d.sway || 0,
+          fake: !!d.fake,
+          fakeDone: !!d.fakeDone,
           danger: !!d.danger
         };
       }),
       popups: popups.map(function (p) {
-        return { text: p.text, x: p.x, y: p.y, life: p.life, maxLife: p.maxLife, kind: p.kind };
+        return { text: p.text, x: p.x, y: p.y, life: p.life, maxLife: p.maxLife, kind: p.kind, big: !!p.big };
       }),
       slowRemainingMs: slowRemainingMs,
       slowFactor: slowRemainingMs > 0 ? activeSlowFactor : 1,
@@ -1791,7 +2251,10 @@ export function createMentalDefense(options) {
       lastBossHit: lastBossHit,
       lastBossDown: lastBossDown,
       bossHits: bossHits,
-      bossDefeats: bossDefeats
+      bossDefeats: bossDefeats,
+      lastGoodSent: lastGoodSent,
+      lastGoodMistake: lastGoodMistake,
+      lastFakeTrigger: lastFakeTrigger
     };
   }
 
@@ -1806,6 +2269,7 @@ export function createMentalDefense(options) {
       const lock = currentLockOn();
       return lock ? lock.word : null;
     },
+    getStage: function () { return stage.id; },
     isRunning: function () { return state === "running"; },
     getState: function () { return state; },
     getDebug: getDebug

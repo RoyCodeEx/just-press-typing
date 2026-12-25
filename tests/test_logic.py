@@ -641,6 +641,94 @@ ctx.eval("setSoundMode('off'); __osc = []; playKey('KeyA');")
 check("sound: off mode still silent (no oscillators)", len(json.loads(ctx.eval("JSON.stringify(__osc)"))) == 0)
 ctx.eval("setSoundMode('thock');")
 
+# ---------- 003-5: 멘탈 방어전 스테이지 데이터 · 설정 · 기록 ----------
+SW5L = json.loads((ROOT / "data" / "stressWords.json").read_text(encoding="utf-8"))
+dad_good = SW5L.get("goodWords", [])
+kkid_good = SW5L.get("roles", {}).get("kid", {}).get("goodWords", [])
+dad_spec = [s.get("word") for s in SW5L.get("specials", [])]
+kkid_spec = [s.get("word") for s in SW5L.get("roles", {}).get("kid", {}).get("specials", [])]
+check("003-5 goodWords: dad 4~6 good trap words incl. examples",
+      4 <= len(dad_good) <= 6 and all(isinstance(w, str) and len(w) >= 2 for w in dad_good)
+      and all(w in dad_good for w in ["월급날", "칭찬", "조기퇴근"]),
+      str(dad_good))
+check("003-5 goodWords: kid 4~6 good trap words incl. examples",
+      4 <= len(kkid_good) <= 6 and all(isinstance(w, str) and len(w) >= 2 for w in kkid_good)
+      and all(w in kkid_good for w in ["칭찬받음", "만점", "치킨당첨"]),
+      str(kkid_good))
+check("003-5 goodWords: never collide with specials / boss / pool words (dad and kid)",
+      not (set(dad_good) & set(dad_spec)) and not (set(kkid_good) & set(kkid_spec))
+      and not (set(dad_good) & set(dad_pool)) and not (set(kkid_good) & set(kid_pool))
+      and not (set(dad_good) & set(kkid_good)),
+      str([set(dad_good) & set(dad_spec), set(kkid_good) & set(kkid_spec)]))
+check("003-5 goodWords: kid good words not in dad good words and vice versa",
+      not (set(dad_good) & set(kkid_good)))
+
+ctx.eval("localStorage.clear();")
+ST_DEF = json.loads(ctx.eval("JSON.stringify(loadSettings())"))
+check("003-5 stage settings default: lv1 selected, unlocked 1 for both roles",
+      ST_DEF["mentalStage"] == {"dad": "lv1", "kid": "lv1"} and ST_DEF["mentalUnlocked"] == {"dad": 1, "kid": 1},
+      str([ST_DEF.get("mentalStage"), ST_DEF.get("mentalUnlocked")]))
+check("003-5 MENTAL_STAGE_IDS order lv1..lv5,endless + levels map",
+      json.loads(ctx.eval("JSON.stringify(MENTAL_STAGE_IDS)")) == ["lv1", "lv2", "lv3", "lv4", "lv5", "endless"]
+      and ctx.eval("stageUnlockLevel('endless')") == 6 and ctx.eval("stageUnlockLevel('lv5')") == 5 and ctx.eval("stageUnlockLevel('bogus')") == 1)
+check("003-5 normalizeMentalStage falls back to lv1",
+      ctx.eval("normalizeMentalStage('lv3')") == "lv3" and ctx.eval("normalizeMentalStage('nope')") == "lv1")
+check("003-5 mentalDeckId: Lv.1 legacy ids · lv2~lv5,endless separated (dad/kid)",
+      ctx.eval("mentalDeckId('dad','lv1')") == "stress-defense" and ctx.eval("mentalDeckId('kid','lv1')") == "stress-defense-kid"
+      and ctx.eval("mentalDeckId('dad','lv2')") == "stress-defense-lv2" and ctx.eval("mentalDeckId('dad','lv5')") == "stress-defense-lv5"
+      and ctx.eval("mentalDeckId('dad','endless')") == "stress-defense-endless"
+      and ctx.eval("mentalDeckId('kid','lv3')") == "stress-defense-kid-lv3" and ctx.eval("mentalDeckId('kid','endless')") == "stress-defense-kid-endless")
+check("003-5 nextMentalStage: lv1→lv2 … lv4→lv5, lv5→endless, endless→null",
+      ctx.eval("nextMentalStage('lv1')") == "lv2" and ctx.eval("nextMentalStage('lv4')") == "lv5"
+      and ctx.eval("nextMentalStage('lv5')") == "endless" and ctx.eval("nextMentalStage('endless')") is None)
+check("003-5 unlock: Lv.1 only at start, lv2 locked for dad and kid",
+      ctx.eval("isMentalStageUnlocked(loadSettings(),'dad','lv1')") is True and ctx.eval("isMentalStageUnlocked(loadSettings(),'dad','lv2')") is False
+      and ctx.eval("isMentalStageUnlocked(loadSettings(),'kid','endless')") is False)
+ctx.eval("recordMentalStageClear('dad','lv1');")
+check("003-5 unlock: clear lv1 → dad unlocked 2, kid still 1",
+      ctx.eval("loadSettings().mentalUnlocked.dad") == 2 and ctx.eval("loadSettings().mentalUnlocked.kid") == 1)
+ctx.eval("recordMentalStageClear('dad','lv2'); recordMentalStageClear('dad','lv3'); recordMentalStageClear('dad','lv4'); recordMentalStageClear('dad','lv5');")
+check("003-5 unlock: clear lv2..lv5 → dad unlocked 6 (endless opens)",
+      ctx.eval("loadSettings().mentalUnlocked.dad") == 6 and ctx.eval("isMentalStageUnlocked(loadSettings(),'dad','endless')") is True)
+ctx.eval("recordMentalStageClear('dad','endless');")
+check("003-5 unlock: endless clear does not exceed max 6", ctx.eval("loadSettings().mentalUnlocked.dad") == 6)
+ctx.eval("localStorage.setItem('jpt.settings', JSON.stringify({mentalUnlocked:{dad:1,kid:1}, mentalStage:{dad:'lv4', kid:'endless'}}));")
+check("003-5 settings sanitize: locked selected stage falls back to lv1",
+      ctx.eval("loadSettings().mentalStage.dad") == "lv1" and ctx.eval("loadSettings().mentalStage.kid") == "lv1")
+ctx.eval("localStorage.setItem('jpt.settings', JSON.stringify({mentalUnlocked:{dad:99,kid:-3}, mentalStage:{dad:'endless', kid:'wat'}}));")
+SAN = json.loads(ctx.eval("JSON.stringify(loadSettings())"))
+check("003-5 settings sanitize: unlocked clamped to 1..6, bad stage → lv1",
+      SAN["mentalUnlocked"] == {"dad": 6, "kid": 1} and SAN["mentalStage"]["kid"] == "lv1" and SAN["mentalStage"]["dad"] == "endless",
+      str([SAN["mentalUnlocked"], SAN["mentalStage"]]))
+ctx.eval("localStorage.clear();")
+ctx.eval("""
+  addRecord({ mode: 'mental', deckId: 'stress-defense-lv3', stage: 'lv3', cpm: 100, accuracy: 90, errorCount: 1,
+    destroyed: 18, badge: '잔소리 방어 Lv.3', wave: 1, score: 1200, timestamp: 1700000100000 });
+  addRecord({ mode: 'mental', deckId: 'stress-defense-endless', stage: 'endless', cpm: 120, accuracy: 95, errorCount: 0,
+    destroyed: 44, wave: 3, score: 3300, timestamp: 1700000200000 });
+""")
+RECS5 = json.loads(ctx.eval("JSON.stringify(loadRecords())"))
+check("003-5 addRecord: stage/destroyed/badge/wave fields persisted",
+      RECS5[0].get("stage") == "lv3" and RECS5[0].get("destroyed") == 18 and RECS5[0].get("badge") == "잔소리 방어 Lv.3"
+      and RECS5[1].get("stage") == "endless" and RECS5[1].get("wave") == 3 and RECS5[1].get("destroyed") == 44,
+      str(RECS5)[:300])
+check("003-5 addRecord: non-mental record has no stage field",
+      ctx.eval("addRecord({mode:'word', deckId:'home', cpm:10, accuracy:100, errorCount:0, timestamp:1700000300000}); loadRecords().slice(-1)[0].stage === undefined") is True)
+ctx.eval("localStorage.clear();")
+
+# ---------- 003-5: 인증 카드 닉네임 설정 ----------
+check("003-5 cert: default settings.certNickname is empty string", json.loads(ctx.eval("JSON.stringify(loadSettings())")).get("certNickname") == "")
+ctx.eval("localStorage.setItem('jpt.settings', JSON.stringify({certNickname: '  아빠   아들  '}));")
+check("003-5 cert: certNickname whitespace collapsed/trimmed on load", ctx.eval("loadSettings().certNickname") == "아빠 아들", str(ctx.eval("loadSettings().certNickname")))
+ctx.eval("localStorage.setItem('jpt.settings', JSON.stringify({certNickname: '12345678901234567890'}));")
+check("003-5 cert: certNickname truncated to 12 chars on load", ctx.eval("loadSettings().certNickname") == "123456789012", str(ctx.eval("loadSettings().certNickname")))
+ctx.eval("localStorage.setItem('jpt.settings', JSON.stringify({certNickname: 12345}));")
+check("003-5 cert: non-string certNickname ignored (falls back to empty)", ctx.eval("loadSettings().certNickname") == "")
+ctx.eval("localStorage.clear();")
+ctx.eval("saveSettings({ certNickname: '아산아빠' });")
+check("003-5 cert: saveSettings persists certNickname", ctx.eval("loadSettings().certNickname") == "아산아빠" and json.loads(ctx.eval("localStorage.getItem('jpt.settings')")).get("certNickname") == "아산아빠")
+ctx.eval("localStorage.clear();")
+
 # summary
 fails = [r for r in results if not r[1]]
 print("\nTOTAL", len(results), "PASS", len(results) - len(fails), "FAIL", len(fails))

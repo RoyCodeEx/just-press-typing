@@ -14,8 +14,20 @@
 - **4가지 연습 모드** (모드 탭 순서: `🔤 낱말 연습` → `💬 단문 연습` → `📜 장문 연습` → `🛡️ 멘탈 방어전`, 기본 탭은 **낱말 연습**)
   - **🔤 낱말 연습** — 집안일 · 회사 · 장보기 · 아이 학교 · 🙉 아이 잔소리 타파(`kid-nagging`) 주제별 낱말 묶음. 덱의 모든 낱말을 마치면 **결과 카드 → `Enter`/`다음 낱말 덱: ○○ ▶`** 로 다음 덱을 이어서 진행 (`집안일 → 결과 → 회사 → 결과 … → 아이 학교 → 아이 잔소리 타파 → 집안일 …`)
   - **💬 단문 연습** — 40대 일상·자조 유머 한 줄 15문장을 **카테고리별 덱**으로 분할(육아 2 · 회사 3 · 가계 2 · 집안일 2 · 건강 2 · 일상 4, `deckId: dad-daily-<slug>`). 여기에 **아이 입장 '잔소리 스트레스 타파' 15문장**(`kid-nagging-counter` 5 · `kid-nagging-school` 5 · `kid-nagging-vacation` 5, `deckId: kid-nagging-<slug>`)이 더해집니다(003-4). 판이 시작될 때마다 문장 순서를 섞어 고정 순서 암기를 막고, 한 판이 가볍게 결과 카드에 도달합니다. 기존 전체 15문장 덱(`deckId: dad-daily`)은 과거 기록 호환용으로 목록 맨 뒤에, 아이 전체 덱(`deckId: kid-nagging`)은 그 바로 앞에 남아 있습니다(아래 ‘단문 덱 분할 규칙’ 참고).
-  - **📜 장문 연습** — 저작권 안전 고전/공유저작물(애국가 1~4절, 윤동주 〈서시〉, 김소월 〈진달래꽃〉, 이육사 〈청포도〉) + 자체 수필
-  - **🛡️ 멘탈 방어전** — 위에서 떨어지는 스트레스 단어를 따라 치면 **앰버·골드 락온(조준선)** 표시, 그때 **`Enter` 또는 `Space`** 로 펑! 터뜨려 날리는 카타르시스 모드. 플레이 전 **역할 선택 `[👨 40대 가장]` / `[🎒 자녀]`**(003-4, 기본 40대 가장, 마지막 선택은 `settings.mentalRole` 에 저장)이 분리되어 역할마다 떨어지는 단어·보스·특수 아이템·속마음 팝업·인트로/클리어 문구·강조 색감이 바뀝니다. 40대 가장은 반짝이는 **특수 아이템 단어**(`칼퇴` 슬로우 · `연차` 전체 소거 · `보너스` 회복), HP 2~3의 **보스 단어**(`연말정산` 등), **40대 속마음 팝업**; 자녀는 `휴강` · `자유시간` · `용돈인상` 아이템, `시험기간` · `성적표발표` · `방학숙제폭탄` · `학부모상담` · `휴대폰압수` 보스, 잔소리·학교·학원·방학 단어 40개와 자녀 속마음 팝업을 씁니다. 5콤보 **🔥 FEVER TIME(×3)**, 목숨 1개 붉은 심장박동·`DANGER` 위기 연출까지!
+  - **📜 장문 연습** — 저작권 안전 고전/공유저작물(애국가 1~4절, 윤동주 〈서시〉, 김소월 〈진달래꽃〉, 이육사 〈청포도〉) + 자체 수필. 본문 박스에는 **현재 줄 + 다음 2줄(최대 3줄)** 만 보이고, 남은 줄은 박스 바깥 `… 외 N줄`(`#poemMore`)과 상단 진행 칩 `줄 X / Y · 남은 N줄` 로 안내합니다(003-5).
+  - **🛡️ 멘탈 방어전** — 위에서 떨어지는 스트레스 단어를 따라 치면 **앰버·골드 락온(조준선)** 표시, 그때 **`Enter` 또는 `Space`** 로 펑! 터뜨려 날리는 카타르시스 모드. 플레이 전 **역할 선택 `[👨 40대 가장]` / `[🎒 자녀]`**(003-4, 기본 40대 가장, 마지막 선택은 `settings.mentalRole` 에 저장)이 분리되어 역할마다 떨어지는 단어·보스·특수 아이템·속마음 팝업·인트로/클리어 문구·강조 색감이 바뀝니다. 40대 가장은 반짝이는 **특수 아이템 단어**(`칼퇴` 슬로우 · `연차` 전체 소거 · `보너스` 회복), HP 2~3의 **보스 단어**(`연말정산` 등), **40대 속마음 팝업**; 자녀는 `휴강` · `자유시간` · `용돈인상` 아이템, `시험기간` · `성적표발표` · `방학숙제폭탄` · `학부모상담` · `휴대폰압수` 보스, 잔소리·학교·학원·방학 단어 40개와 자녀 속마음 팝업을 씁니다. 5콤보 **🔥 FEVER TIME(×3)**, 목숨 1개 붉은 심장박동·`DANGER` 위기 연출까지! 003-5 에서 **5단계 + ∞ 무한 모드**(스테이지 선택·해금·단계별 기믹)가 더해졌습니다(아래 표 참고).
+- **🖼️ 인증 카드 이미지(PNG) 저장·공유 (003-5)** — 결과 카드의 `🖼️ 인증 카드 저장` 버튼으로 **순수 HTML5 `<canvas>` 로 100% 로컬 생성**한 1080×1080 PNG 인증 카드를 저장합니다(외부 라이브러리·CDN·DB 없음). 브랜드 `일단 눌러보는 타자` · 모드/역할 배지(`장문 연습` / `멘탈 방어전 · 40대 가장` / `멘탈 방어전 · 자녀`) · 핵심 기록(장문: 타수·정확도·오타·작품 / 멘탈: 도달 단계·획득 배지·점수·격파 수·최대 콤보·무한 모드 생존 시간·웨이브) · 선택형 닉네임(결과 카드 작은 입력란, 비우면 `도전자`, `settings.certNickname` 저장) · 날짜 · 라이브 URL 이 들어가고, 다크/라이트 + 40대 앰버 / 자녀 민트 팔레트를 따릅니다. 모바일에서 `navigator.share({ files })` 가 가능하면 공유 시트, 아니면 PNG 자동 다운로드로 폴백합니다.
+- **🛡️ 멘탈 방어전 5단계 + ∞ 무한 모드 (003-5)** — 인트로 화면에서 역할별로 해금된 스테이지를 고릅니다(Lv.1 기본 해금, 클리어 시 다음 단계 해금 · `settings.mentalUnlocked` 저장). 결과 카드/클리어 오버레이에 `[다음 Lv.N 도전]`, Lv.5 클리어 시 `[무한 모드 도전]` 버튼, 도달 단계·배지(`잔소리 방어 Lv.N`, `🎓 명예 졸업`) 표시. Lv.1 은 기존 규칙 그대로입니다.
+
+| 단계 | 이름 | 속도 배율 | 동시 낙하 | 핵심 기믹 |
+| --- | --- | --- | --- | --- |
+| Lv.1 | 워밍업 | ×1.0 | 2 | 기존 규칙 그대로 (특수 4·보스 8격파 간격, 가림·흔들림·함정 없음) |
+| Lv.2 | 가속 | ×1.3 | 3 | 좌우 흔들림(지그재그) 28% · 특수 5격파 간격 |
+| Lv.3 | 가려짐 | ×1.45 | 3 | 안개 40% / 점멸 30% / 뒷글자(`잔소◼`) 30% · 락온·바닥선 72% 아래면 자동 선명 · `prefers-reduced-motion` 존중 |
+| Lv.4 | 함정·혼란 | ×1.6 | 4 | 좋은 단어(🌿 초록 보호 테두리, 22%) — 치면 목숨 -1, 보내면 +80점 · 페이크 가속 15% |
+| Lv.5 | 보스 러시 | ×1.75 | 4 | 보스 5격파 간격 · 복합(가림+흔들림) · 반투명 속마음 팝업(2.2초) · 클리어 시 `🎓 명예 졸업` |
+| ∞ | 무한 모드 | 1.75 + 0.12×웨이브 | 4 → 최대 7 | Lv.5 클리어 후 해금 · 20격파마다 웨이브 ↑ · 스트레스 0%여도 계속 · 생존 시간·웨이브·격파 수 기록 |
+
 - **🛡️ 멘탈 방어전 업그레이드 5종** —
   - **특수 아이템 단어**: 4번 격파할 때마다 다음 생성이 반짝이는 아이템( `칼퇴` → `연차` → `보너스` 순환, 한 번에 하나, 보스와 겹치지 않음). `칼퇴`(❄)는 모든 낙하 단어를 **35% 속도로 5초간 슬로우**(청록 틴트 + `❄ 칼퇴 슬로우 5.0s` 카운트다운 배지), `연차`(💥)는 **화면의 모든 스트레스 단어를 동시 소거**(시차 파편 폭발 + 충격파 링 + 단어당 스트레스 -5%p, 0%에서 깔끔히 컷), `보너스`(💚)는 **목숨 +1(최대 3) · 스트레스 -15%p**(에메랄드 반짝임 + 차임). 놓쳐도 벌점은 없어요.
   - **보스 단어**: 8번 격파할 때마다 `연말정산` · `전사장애` · `총체적난국` · `감사실사` · `긴급패치` 중 하나가 덩치 크게 등장(HP 2~3, 단어 바로 위 HP 바·핍, 붉은 테두리·묵직한 아우라). `Enter`/`Space` 한 번 맞출 때마다 HP 1씩 깎이며(균열음·작은 파편·흔들림, IME 꼬리 억제 그대로 적용), 최후의 한 방은 대형 폭발 · 이중 충격파 · 스트레스 **-12%p** · 보너스 점수 · 승리 화음!
@@ -46,8 +58,8 @@
 | --- | --- | --- |
 | 🔤 낱말 연습 | 덱의 낱말 전체를 무작위 순서로 입력 (낱말 사이 공백은 건너뜀). 낱말을 다 치면 `Space`/`Enter` 로 다음 낱말 | 덱의 **모든 낱말**을 마치면 결과 카드 → `Enter`/`다음 낱말 덱: ○○ ▶` 로 다음 덱 이어서 → 다시 결과 카드 (또는 `다시 도전`)
 | 💬 단문 연습 | 카테고리별 분할 덱(2~5문장)의 문장을 **셔플된 순서**로 `1 / 5` … `5 / 5` 등으로 차례로 입력하며 `Space`/`Enter` | **마지막 문장**에서 완료음과 함께 결과 카드 → `Enter`/`다음 단문 덱`(다음 카테고리 덱, 커스텀 덱, 마지막에는 전체 15문장 덱) |
-| 📜 장문 연습 | 작품의 줄을 한 줄씩 차례로 입력한 뒤 `Space`/`Enter` | 마지막 줄에서 결과 카드 → 다음 작품 |
-| 🛡️ 멘탈 방어전 | **역할 선택 `[👨 40대 가장]` / `[🎒 자녀]`** 후 시작. 떨어지는 스트레스(자녀: 잔소리) 단어를 따라 치고(락온) **`Enter`/`Space`** 로 격파, 20개를 날려 스트레스 0% 달성. 역할별 특수 아이템(40대 `칼퇴`·`연차`·`보너스` / 자녀 `휴강`·`자유시간`·`용돈인상`)과 보스 단어(HP 2~3), 5콤보 🔥 FEVER TIME(×3)까지 | 클리어/종료 결과 카드 |
+| 📜 장문 연습 | 작품의 줄을 한 줄씩 차례로 입력한 뒤 `Space`/`Enter`. 본문 박스에는 현재 줄 + 다음 2줄(최대 3줄), 남은 줄은 박스 바깥 `… 외 N줄` | 마지막 줄에서 결과 카드 → 다음 작품 |
+| 🛡️ 멘탈 방어전 | **역할 선택** 후 **스테이지(Lv.1~5 · ∞) 선택** → 시작. 떨어지는 스트레스(자녀: 잔소리) 단어를 따라 치고(락온) **`Enter`/`Space`** 로 격파, 20개를 날려 스트레스 0% 달성. 역할별 특수 아이템·보스 단어(HP 2~3), 5콤보 🔥 FEVER TIME(×3), 단계별 기믹(가림·흔들림·좋은 단어 함정·페이크 가속) | 클리어/종료 결과 카드 (도달 단계·배지·`[다음 Lv.N 도전]`·`🖼️ 인증 카드 저장`) |
 
 - **PC**: 화면 아무 곳을 누르거나 페이지를 열면 바로 입력할 수 있습니다. 실제 키보드로 입력하면 가상 키보드가 팝 애니메이션과 소리로 반응합니다.
 - **모바일**: 목표 문장(타깃 박스) 또는 멘탈 방어전 화면을 누르면 기기 키보드가 열립니다. 가상 키보드는 기본 숨김이며 `키보드 표시` 버튼으로 켭니다. 좁은 화면(360~390px)에서도 세로 리듬이 조밀해 타깃·HUD 가 한 화면에 남고, 하단에는 `env(safe-area-inset-bottom)` 안전 여백을 둡니다.
@@ -65,8 +77,8 @@
 
 ```bash
 pip install quickjs lxml
-python3 tests/test_logic.py   # 로직 (storage/filter/engine/keyboard/hud/sound)
-python3 tests/test_app.py     # index.html + js/app.js (DOM 스텁)
+python3 tests/test_logic.py   # 로직 (storage/filter/engine/keyboard/hud/sound · 스테이지 설정·deckId·기록)
+python3 tests/test_app.py     # index.html + js/app.js (DOM 스텁) · 장문 3줄/외 N줄 · 5단계·무한 모드 · 인증 카드
 ```
 
 `.github/workflows/test.yml` 이 `push` / `pull_request` 마다 두 테스트를 자동 실행합니다. iOS Safari · 삼성 키보드 실기기 IME 확인은 자동 테스트 범위 밖이며, 결과 문서의 실기기 체크리스트로 따로 확인합니다.
@@ -126,8 +138,9 @@ just-press-typing/
     ├── hud.js              # 심플/게이지 HUD
     ├── filter.js           # 커스텀 덱 1차 필터 (프로필 · 허용 목록 · 반복/도배 검사)
     ├── storage.js          # localStorage 기록 · 설정 · 커스텀 덱, JSON 내보내기
-    ├── mentalDefense.js    # 🛡️ 멘탈 방어전 (캔버스 낙하 · 파티클 · 스트레스 게이지 · 특수 아이템 · 보스 · 속마음 팝업 · FEVER · 위기 연출)
-    └── app.js              # 모드 전환, 엔진·UI 배선, 결과 카드, 커스텀 덱 모달
+    ├── mentalDefense.js    # 🛡️ 멘탈 방어전 (캔버스 낙하 · 파티클 · 스트레스 게이지 · 특수 아이템 · 보스 · 속마음 팝업 · FEVER · 위기 연출 · 5단계/무한 모드)
+    ├── certCard.js         # 🖼️ 인증 카드 이미지(PNG) 로컬 캔버스 생성 (1080×1080, 모델 빌더 + 드로잉 + 파일명)
+    └── app.js              # 모드 전환, 엔진·UI 배선, 결과 카드, 인증 카드 저장/공유, 커스텀 덱 모달
 ```
 
 ---
@@ -165,7 +178,7 @@ just-press-typing/
 - **기존 기록 호환**: `deckId: "dad-daily"` 로 저장된 예전 기록은 지우거나 바꾸지 않으며, 전체 15문장 덱(`40대 일상 단문 · 전체 15문장`)을 덱 목록 맨 뒤에서 고르면 그대로 조회·표시됩니다. 새 분할 덱의 기록은 각자의 `dad-daily-<slug>` 로 저장됩니다.
 - 카테고리를 바꾸거나 늘리려면 `sentences.json` 의 `categories` 와 문장의 `category` 값만 고치면 됩니다(항목이 없는 카테고리는 목록에서 빠짐).
 - **`data/words.json`** — `{ decks: [{ deckId, title, emoji, items: [낱말...] }] }` — 003-4 에서 `kid-nagging`(🙉 아이 잔소리 타파, 24낱말: 요청서 16단어 포함) 추가.
-- **`data/stressWords.json`** — `{ deckId: "stress-defense", title, description, categories: [{ id, title, emoji, words: [...] }], specials: [{ word, type: "slow"|"nuke"|"heal", icon, label, durationMs?, speedFactor?, heal?, stressDrop?, stressPerWord? }], bosses: [보스 단어...], quips: { 단어: 속마음 한마디 }, quipFallback: [...], fever: { threshold, durationMs, extendMs, maxMs, multiplier }, roles: { dad, kid } }` — 최상위 categories·specials·bosses·quips·quipFallback 은 **40대 가장(dad, 기본값)** 이 그대로 쓰고, `roles.kid` 가 같은 키를 덮어써 **자녀(kid)** 역할(잔소리·학교·학원·방학 단어 40개 · 보스 `시험기간`·`성적표발표`·`방학숙제폭탄`·`학부모상담`·`휴대폰압수` · 아이템 `휴강`·`자유시간`·`용돈인상` · 속마음 팝업 · 문구 `badge/statusText/introTitle/introDesc/clearedTitle/overTitle`)을 구성합니다. 속마음 문구는 `quips` / `quipFallback` 만 고치면 바로 반영됩니다.
+- **`data/stressWords.json`** — `{ deckId: "stress-defense", title, description, categories: [{ id, title, emoji, words: [...] }], specials: [{ word, type: "slow"|"nuke"|"heal", icon, label, durationMs?, speedFactor?, heal?, stressDrop?, stressPerWord? }], bosses: [보스 단어...], goodWords: [Lv.4+ 좋은(함정) 단어...], quips: { 단어: 속마음 한마디 }, quipFallback: [...], fever: { threshold, durationMs, extendMs, maxMs, multiplier }, roles: { dad, kid } }` — 최상위 categories·specials·bosses·goodWords·quips·quipFallback 은 **40대 가장(dad, 기본값)** 이 그대로 쓰고, `roles.kid` 가 같은 키를 덮어써 **자녀(kid)** 역할(잔소리·학교·학원·방학 단어 40개 · 보스 `시험기간`·`성적표발표`·`방학숙제폭탄`·`학부모상담`·`휴대폰압수` · 아이템 `휴강`·`자유시간`·`용돈인상` · 좋은(함정) 단어 `goodWords` · 속마음 팝업 · 문구 `badge/statusText/introTitle/introDesc/clearedTitle/overTitle`)을 구성합니다. 속마음 문구는 `quips` / `quipFallback` 만 고치면 바로 반영됩니다.
 - **`data/longTexts.json`** — `{ decks: [{ deckId, title, subtitle, author, licenseNote, sourceRef, checkedAt, lines: [...] }] }`
 
 새 단문/낱말/장문을 추가하려면 해당 JSON 에 항목을 더하면 됩니다. 기록은 모두 `deckId` 단위로 집계됩니다.
@@ -197,11 +210,13 @@ just-press-typing/
 
 | 키 | 내용 |
 | --- | --- |
-| `jpt.settings` | `{ schemaVersion, theme, sound, hud, keyboardVisible, keyboardTheme, mentalRole }` (`sound`: `off` · `thock` · `clicky` · `typewriter` · `bogeul` · `ppyong` · `tongtong` · `ttalkkak`, `mentalRole`: `dad` · `kid`, 기본 `dad`) |
+| `jpt.settings` | `{ schemaVersion, theme, sound, hud, keyboardVisible, keyboardTheme, mentalRole, mentalStage: { dad, kid }, mentalUnlocked: { dad, kid }, certNickname }` (`sound`: `off` · `thock` · `clicky` · `typewriter` · `bogeul` · `ppyong` · `tongtong` · `ttalkkak`, `mentalRole`: `dad` · `kid`, `mentalStage`: `lv1`~`lv5` · `endless`, `mentalUnlocked`: 1~6 — 6이면 `endless` 해금, `certNickname`: 인증 카드 닉네임 최대 12자) |
 | `jpt.records` | `{ schemaVersion: 1, updatedAt, records: [...] }` 최근 500건 |
 | `jpt.customDecks` | `{ schemaVersion, updatedAt, sentences: [], words: [], stressWords: [] }` |
 
-기록 1건: `{ mode, deckId, cpm, accuracy, errorCount, timestamp(epoch ms), streak, sessionDuration, isCustomDeck, charErrors?, score? }`
+기록 1건: `{ mode, deckId, cpm, accuracy, errorCount, timestamp(epoch ms), streak, sessionDuration, isCustomDeck, charErrors?, score?, stage?, destroyed?, badge?, wave? }`
+
+**멘탈 방어전 스테이지별 기록 deckId (003-5)**: Lv.1 은 기존 기록·테스트 호환을 위해 `stress-defense` / `stress-defense-kid` 를 그대로 쓰고 `stage: "lv1"` 필드를 함께 기록합니다. Lv.2~5 · ∞ 는 `stress-defense-lv2` … `-lv5`, `-endless` / `stress-defense-kid-lv2` … `-lv5`, `-endless` 로 분리 저장합니다.
 
 ---
 
@@ -227,6 +242,7 @@ just-press-typing/
 - 5차 개선 — 덱 완료 → 결과 카드 → `Enter`로 다음 덱 이어서(다음 덱 이름·개수 안내 문구 `#resultNextHint`, 단문 덱 1개일 때 재시작 안내), 가상 키보드 숨김 시 멘탈 방어전 캔버스 세로 확장(높이 전환 중에도 `resize()` · 떨어지는 단어 비율 보정)
 - **6차 개선 (003-3)** — 테마 맞춤 캐릭터 배너(라이트 시안 2 / 다크 시안 3, 슬롯 높이 CSS 변수 분리), 타건음 4종(보글보글 · 뿅뿅 · 통통 · 딸깍, ±3% 피치 랜덤), 단문 카테고리 분할 덱(`dad-daily-<slug>`) + 셔플(기존 `dad-daily` 기록 호환), 파비콘 · OG/Twitter 메타 · 결과 카드 `📤 공유`(Web Share API), 테스트 레포 포함 + GitHub Actions
 - **7차 개선 (003-4)** — 아이 입장 '잔소리 스트레스 타파' 덱 추가(낱말 `kid-nagging` 24개 · 단문 `kid-nagging-counter/school/vacation` 각 5문장 + 전체 `kid-nagging` 15문장), 멘탈 방어전 **역할 선택 `[👨 40대 가장]` / `[🎒 자녀]`** 분리(역할별 단어 풀·보스·특수 아이템·속마음 팝업·인트로/클리어 문구·HUD 배지·강조 색감, 기본 `dad` 호환 유지, `settings.mentalRole` 저장, 자녀 기록 `deckId: stress-defense-kid`)
+- **8차 개선 (003-5)** — 장문 연습 **3줄 표시 + 박스 바깥 `… 외 N줄`**, 멘탈 방어전 **5단계 + ∞ 무한 모드**(스테이지 선택·해금·가림/흔들림/좋은 단어 함정/페이크 가속/보스 러시/반투명 속마음 팝업, 단계별 기록 deckId, 도달 단계·배지·`[다음 Lv.N 도전]` 버튼), 결과 카드 **`🖼️ 인증 카드 이미지(PNG)`** 로컬 캔버스 저장·파일 공유
 - HUD 2종(심플 / 속도계 게이지), 타건음 4종 → 8종(6차), 가상 키보드 누름 효과 + 색상 테마 5종 + 한/영 키캡 전환/배지
 - 결과 요약 카드(+ 기록 복사), `localStorage` 기록(최근 500건)
 - 커스텀 덱 + 1차 필터 + JSON 내보내기

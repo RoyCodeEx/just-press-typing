@@ -180,6 +180,8 @@
       <div class="typing-panel" id="typingPanel">
         <div class="typing-target" id="typingTarget" aria-label="연습 문장"></div>
         <div class="poem-box" id="poemBox" hidden></div>
+        <!-- 003-5: 본문 박스 바깥쪽 남은 줄 안내 (박스 안은 타이핑할 3줄만) -->
+        <div class="poem-more" id="poemMore" hidden></div>
         <div class="word-queue" id="wordQueue" hidden></div>
 
         <!-- 숨김 input: 한글 IME 조합 이벤트를 그대로 받는다. 화면의 타깃 박스 클릭 → 이 input 으로 포커스 -->
@@ -259,7 +261,14 @@
           <button class="action-btn" id="copyBtn" type="button">기록 복사</button>
           <button class="action-btn" id="shareBtn" type="button" hidden>📤 공유</button>
           <button class="action-btn" id="nextBtn" type="button">다음 문장</button>
+          <button class="action-btn" id="resultNextStageBtn" type="button" hidden>다음 단계 도전</button>
           <button class="action-btn primary" id="retryBtn" type="button">다시 도전</button>
+        </div>
+        <!-- 003-5: 인증 카드 이미지(PNG) — 선택형 닉네임 + 로컬 캔버스 저장 -->
+        <div class="cert-row">
+          <label class="cert-nick-label" for="certNickname">인증 카드 닉네임 <span>(선택)</span></label>
+          <input class="cert-nick-input" id="certNickname" type="text" maxlength="12" placeholder="비우면 도전자" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="인증 카드에 넣을 닉네임 (선택)" />
+          <button class="action-btn cert-save-btn" id="certSaveBtn" type="button">🖼️ 인증 카드 저장</button>
         </div>
         <p class="result-next-hint" id="resultNextHint" role="status" aria-live="polite"></p>
       </div>

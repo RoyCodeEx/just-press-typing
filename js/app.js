@@ -7,7 +7,8 @@ import * as Sound from "./sound.js";
 import { TypingEngine } from "./engine.js";
 import { createKeyboard, createVirtualComposer, isCoarsePointer, englishCharForCode } from "./keyboard.js";
 import { createHud } from "./hud.js";
-import { createMentalDefense } from "./mentalDefense.js";
+import { createMentalDefense, MENTAL_STAGES, getMentalStage } from "./mentalDefense.js";
+import * as CertCard from "./certCard.js";
 
 const $ = function (id) { return document.getElementById(id); };
 
@@ -31,6 +32,7 @@ const mdRoleBadge = $("mdRoleBadge");
 const mdRoleStatus = $("mdRoleStatus");
 const typingTarget = $("typingTarget");
 const poemBox = $("poemBox");
+const poemMore = $("poemMore");
 const wordQueue = $("wordQueue");
 const typeInput = $("typeInput");
 const typingHint = $("typingHint");
@@ -46,9 +48,12 @@ const resultGrid = $("resultGrid");
 const copyBtn = $("copyBtn");
 const shareBtn = $("shareBtn");
 const nextBtn = $("nextBtn");
+const resultNextStageBtn = $("resultNextStageBtn");
 const retryBtn = $("retryBtn");
 const resultAd = $("resultAd");
 const resultNextHint = $("resultNextHint");
+const certNickname = $("certNickname");
+const certSaveBtn = $("certSaveBtn");
 const kbWrap = $("kbWrap");
 const kbToggle = $("kbToggle");
 const kbRows = $("kbRows");
@@ -272,6 +277,34 @@ function stressPool() {
   return pool;
 }
 
+/* ---------------- 멘탈 방어전 스테이지 (003-5: 5단계 + 무한 모드) ---------------- */
+
+function currentMentalStageId(role) {
+  const r = normalizeMentalRole(role || app.mentalRole);
+  return Storage.selectedMentalStage(app.settings, r);
+}
+
+function saveMentalStageSelection(stageId) {
+  const role = normalizeMentalRole(app.mentalRole);
+  const id = Storage.normalizeMentalStage(stageId);
+  const next = Object.assign({ dad: "lv1", kid: "lv1" }, app.settings.mentalStage || {});
+  next[role] = id;
+  app.settings = Storage.saveSettings({ mentalStage: next });
+  return id;
+}
+
+/** 스테이지 시작: 해금된 단계만 허용, 선택을 저장하고 mentalDefense.start(stageId) */
+function startMentalStage(stageId) {
+  const role = normalizeMentalRole(app.mentalRole);
+  const id = Storage.normalizeMentalStage(stageId);
+  if (!Storage.isMentalStageUnlocked(app.settings, role, id)) return false;
+  saveMentalStageSelection(id);
+  hideResult();
+  if (app.mental) app.mental.start(id);
+  updateChips(null);
+  return true;
+}
+
 function deckListFor(mode) {
   if (mode === "short") {
     return shortDecks().map(function (d) {
@@ -395,29 +428,24 @@ function renderCharsInto(container, target, committed, composing, status) {
 function renderPoem(snap, deck) {
   poemBox.textContent = "";
   const si = snap.segIndex;
-  for (let i = 0; i < deck.lines.length; i++) {
-    let lineEl = null;
-    if (i < si) {
-      lineEl = document.createElement("div");
-      lineEl.className = "poem-line done";
-      lineEl.textContent = deck.lines[i];
-    } else if (i === si) {
-      lineEl = document.createElement("div");
+  const total = deck.lines.length;
+  // 003-5: 본문 박스에는 현재 줄 + 다음 2줄(최대 3줄)만 보여 준다. 남은 줄 수는 박스 바깥(poemMore)에 표시.
+  const end = Math.min(total, si + 3);
+  for (let i = si; i < end; i++) {
+    const lineEl = document.createElement("div");
+    if (i === si) {
       lineEl.className = "poem-line active" + (snap.ready && !snap.finished ? " ready" : "");
       renderCharsInto(lineEl, snap.target, snap.committed, snap.composing, snap.status);
-    } else if (i === si + 1) {
-      lineEl = document.createElement("div");
+    } else {
       lineEl.className = "poem-line next";
       lineEl.textContent = deck.lines[i];
     }
-    if (lineEl) poemBox.appendChild(lineEl);
+    poemBox.appendChild(lineEl);
   }
-  const remain = deck.lines.length - si - 2;
-  if (remain > 0) {
-    const more = document.createElement("div");
-    more.className = "poem-line next";
-    more.textContent = "… 외 " + remain + "줄";
-    poemBox.appendChild(more);
+  const beyond = total - (si + 3);
+  if (poemMore) {
+    poemMore.hidden = beyond <= 0;
+    poemMore.textContent = beyond > 0 ? "… 외 " + beyond + "줄" : "";
   }
 }
 
@@ -437,10 +465,12 @@ function updateChips(snap) {
   deckChips.textContent = "";
   if (!app.data || app.mode === "mental") {
     const role = normalizeMentalRole(app.mentalRole);
-    const cfg = mentalRoleConfig(role) || {};
+    const sid = currentMentalStageId(role);
+    const stage = getMentalStage(sid);
     const roleTag = role === "kid" ? " · 🎒 자녀" : " · 👨 40대 가장";
-    deckChips.appendChild(makeChip("deckId: " + (cfg.deckId || "stress-defense") + " · 🛡️ 멘탈 방어전", "amber"));
+    deckChips.appendChild(makeChip("deckId: " + Storage.mentalDeckId(role, sid) + " · 🛡️ 멘탈 방어전", "amber"));
     deckChips.appendChild(makeChip("스트레스 단어 " + stressPool().length + "개"));
+    deckChips.appendChild(makeChip("단계: " + stage.label));
     deckChips.appendChild(makeChip(roleTag.trim(), "", "현재 멘탈 방어전 역할"));
     return;
   }
@@ -462,7 +492,7 @@ function updateChips(snap) {
   } else if (app.mode === "long") {
     const total = deck.lines.length;
     deckChips.appendChild(makeChip("deckId: " + deck.deckId + " · " + deck.title + (deck.author ? " (" + deck.author + ")" : ""), "amber"));
-    deckChips.appendChild(makeChip("줄 " + Math.min(total, si + 1) + " / " + total));
+    deckChips.appendChild(makeChip("줄 " + Math.min(total, si + 1) + " / " + total + " · 남은 " + Math.max(0, total - si - 1) + "줄"));
     deckChips.appendChild(makeChip(deck.licenseNote || "저작권 안전 텍스트", "", (deck.sourceRef || "") + (deck.checkedAt ? " · 확인일 " + deck.checkedAt : "")));
   }
 }
@@ -482,6 +512,7 @@ function renderTyping(snap) {
   if (app.mode === "short") {
     typingTarget.hidden = false;
     poemBox.hidden = true;
+    if (poemMore) poemMore.hidden = true;
     wordQueue.hidden = true;
     typingTarget.classList.remove("word-target");
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
@@ -497,6 +528,7 @@ function renderTyping(snap) {
   } else if (app.mode === "word") {
     typingTarget.hidden = false;
     poemBox.hidden = true;
+    if (poemMore) poemMore.hidden = true;
     wordQueue.hidden = false;
     typingTarget.classList.add("word-target");
     renderCharsInto(typingTarget, snap.target, snap.committed, snap.composing, snap.status);
@@ -752,6 +784,39 @@ function renderResultCard(meta, res, saved) {
   setResultNextGuidance(meta.mode);
   retryBtn.textContent = "다시 도전";
 
+  // 003-5: 인증 카드 닉네임 입력/버튼 상태 동기화
+  if (certNickname) certNickname.value = app.settings.certNickname || "";
+  if (certSaveBtn) certSaveBtn.hidden = false;
+
+  // 003-5: 멘탈 방어전 클리어 → [다음 Lv.N 도전] / [무한 모드 도전] 버튼
+  if (resultNextStageBtn) {
+    const nextStageId = meta.mode === "mental" && res.cleared && meta.stage ? Storage.nextMentalStage(meta.stage) : null;
+    if (nextStageId) {
+      const nstage = getMentalStage(nextStageId);
+      resultNextStageBtn.hidden = false;
+      resultNextStageBtn.dataset.stage = nextStageId;
+      resultNextStageBtn.textContent = nstage.endless ? "무한 모드 도전 ▶" : "다음 Lv." + nstage.num + " 도전 ▶";
+    } else {
+      resultNextStageBtn.hidden = true;
+      resultNextStageBtn.dataset.stage = "";
+      resultNextStageBtn.textContent = "";
+    }
+  }
+  if (meta.mode === "mental") {
+    const stage = getMentalStage(meta.stage || "lv1");
+    const badge = meta.badge ? " · 배지: " + meta.badge : "";
+    const base = "도달 단계: " + stage.label + badge + ".";
+    if (resultNextHint) {
+      if (resultNextStageBtn && !resultNextStageBtn.hidden) {
+        resultNextHint.textContent = base + " Enter 또는 [" + resultNextStageBtn.textContent.replace(" ▶", "") + "]로 이어서 도전해요.";
+      } else if (stage.endless) {
+        resultNextHint.textContent = base + " Enter 또는 [다시 도전]으로 무한 모드에 한 번 더 도전해요.";
+      } else {
+        resultNextHint.textContent = base + " Enter 또는 [다시 도전]으로 같은 단계에 다시 도전해요.";
+      }
+    }
+  }
+
   // Web Share API 를 지원하는 브라우저(모바일 Safari/Chrome 등)에서만 공유 버튼을 보여 준다.
   if (shareBtn) {
     const nav = globalThis.navigator;
@@ -773,6 +838,87 @@ function hideResult() {
   resultAd.hidden = true;
 }
 
+/* ---------------- 🖼️ 인증 카드 이미지(PNG) 저장·공유 (003-5) ----------------
+   - 외부 라이브러리·CDN·DB 없이 순수 HTML5 <canvas>(certCard.js)로 브라우저 안에서 100% 로컬 생성.
+   - 모바일에서 navigator.share({files}) 를 지원하면 공유 시트, 아니면 PNG 자동 다운로드로 폴백. */
+
+function buildCertModelForLast() {
+  const last = app.lastResult;
+  if (!last) return null;
+  const typed = certNickname && typeof certNickname.value === "string" ? certNickname.value : null;
+  return CertCard.buildCertModel({
+    mode: last.meta.mode,
+    role: normalizeMentalRole(app.mentalRole),
+    theme: effectiveTheme(),
+    nickname: typed != null ? typed : (app.settings.certNickname || ""),
+    date: new Date(),
+    meta: last.meta,
+    res: last.res
+  });
+}
+
+function downloadCertCanvas(canvas, filename, model) {
+  let dataUrl = "";
+  try {
+    if (canvas && typeof canvas.toDataURL === "function") dataUrl = canvas.toDataURL("image/png");
+  } catch (e) { dataUrl = ""; }
+  app.lastCertDelivery = { filename: filename, method: "download", hasDataUrl: !!dataUrl };
+  try {
+    const a = document.createElement("a");
+    a.href = dataUrl || "";
+    a.download = filename;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    if (typeof a.click === "function") a.click();
+    document.body.removeChild(a);
+  } catch (e) { /* noop */ }
+  toast("🖼️ 인증 카드 PNG를 저장했어요!");
+  Sound.playUiTick();
+}
+
+/** 인증 카드 PNG 생성 → (모바일 파일 공유 가능 시 공유 시트) → 아니면 자동 다운로드 */
+function saveCertCard() {
+  const model = buildCertModelForLast();
+  if (!model) return null;
+  const filename = CertCard.certCardFilename(model);
+  let canvas = null;
+  try {
+    canvas = CertCard.renderCertCardCanvas(model, document);
+  } catch (e) {
+    canvas = null;
+  }
+  app.lastCert = { model: model, filename: filename, canvas: canvas };
+  const nav = globalThis.navigator;
+  const canShareFn = !!(nav && typeof nav.share === "function");
+  const hasToBlob = !!(canvas && typeof canvas.toBlob === "function");
+  if (canShareFn && hasToBlob) {
+    try {
+      canvas.toBlob(function (blob) {
+        if (!blob) { downloadCertCanvas(canvas, filename, model); return; }
+        let file = null;
+        try {
+          file = typeof File === "function" ? new File([blob], filename, { type: "image/png" }) : null;
+        } catch (e) { file = null; }
+        const shareable = !!file && (typeof nav.canShare !== "function" || nav.canShare({ files: [file] }));
+        if (shareable) {
+          app.lastCertDelivery = { filename: filename, method: "share" };
+          try {
+            const p = nav.share({ files: [file], title: "일단 눌러보는 타자 인증 카드", text: "일단 눌러보는 타자 — " + model.badgeText + " · " + model.headline });
+            if (p && typeof p.catch === "function") p.catch(function () { downloadCertCanvas(canvas, filename, model); });
+          } catch (e) {
+            downloadCertCanvas(canvas, filename, model);
+          }
+        } else {
+          downloadCertCanvas(canvas, filename, model);
+        }
+      }, "image/png");
+      return model;
+    } catch (e) { /* 아래 다운로드 폴백 */ }
+  }
+  downloadCertCanvas(canvas, filename, model);
+  return model;
+}
+
 function recordAndShow(meta, res) {
   const saved = Storage.addRecord({
     mode: meta.mode,
@@ -784,7 +930,11 @@ function recordAndShow(meta, res) {
     sessionDuration: res.sessionDuration,
     isCustomDeck: !!meta.isCustomDeck,
     charErrors: res.charErrors,
-    score: typeof res.score === "number" ? res.score : undefined
+    score: typeof res.score === "number" ? res.score : undefined,
+    stage: typeof meta.stage === "string" ? meta.stage : undefined,
+    destroyed: typeof res.destroyed === "number" ? res.destroyed : undefined,
+    badge: typeof meta.badge === "string" ? meta.badge : undefined,
+    wave: typeof res.wave === "number" ? res.wave : undefined
   });
   app.lastResult = { meta: meta, res: res, saved: saved };
   renderResultCard(meta, res, saved);
@@ -815,6 +965,9 @@ function handleTypingComplete(res) {
       mode: "long",
       deckId: deck.deckId,
       isCustomDeck: false,
+      deckTitle: deck.title,
+      author: deck.author || "",
+      licenseNote: deck.licenseNote || "",
       title: "장문 완료 · " + deck.title,
       sub: "deckId: " + deck.deckId + " · " + (deck.author || "") + (deck.licenseNote ? " · " + deck.licenseNote : "")
     };
@@ -923,65 +1076,175 @@ function renderMentalOverlay(state, result) {
 
   const role = normalizeMentalRole(app.mentalRole);
   const cfg = mentalRoleConfig(role) || {};
+  const sid = currentMentalStageId(role);
+  const stage = getMentalStage(sid);
   const card = document.createElement("div");
   card.className = "md-overlay-card";
   const title = document.createElement("h3");
   const desc = document.createElement("p");
   desc.className = "md-desc";
+  let primaryFocus = null;
 
   if (state === "intro") {
     title.className = "md-title";
     title.textContent = cfg.introTitle || "🛡️ 멘탈 방어전";
-    desc.textContent = cfg.introDesc || DEFAULT_MENTAL_INTRO_DESC;
+    desc.textContent = (cfg.introDesc || DEFAULT_MENTAL_INTRO_DESC) +
+      " 5단계 + 무한 모드: 올라갈수록 빨라지고, 글자가 가려지고(Lv.3), 좋은 말 함정(Lv.4)과 보스 러시(Lv.5)가 기다려요. 클리어하면 다음 단계가 열립니다.";
   } else if (state === "cleared") {
     title.className = "md-title big";
     title.textContent = cfg.clearedTitle || "오늘 하루, 잘 버텼다!";
     desc.textContent =
-      (cfg.clearedLead || "스트레스 0% 달성!") + " 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
+      (cfg.clearedLead || "스트레스 0% 달성!") + " [" + stage.label + "] " + ((result && result.badge) || stage.badge || "") +
+      " 획득! 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
       ((result && result.destroyed) || 0) + "개 · 최고 콤보 " + ((result && result.maxCombo) || 0);
   } else {
     title.className = "md-title";
     title.textContent = cfg.overTitle || "오늘은 여기까지…";
     desc.textContent =
-      (cfg.overLead || "스트레스가 마음을 다 덮었다.") + " 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
-      ((result && result.destroyed) || 0) + "개. " + (cfg.overTail || "내일 다시 버텨보자.");
+      (cfg.overLead || "스트레스가 마음을 다 덮었다.") + " [" + stage.label + "] 점수 " + ((result && result.score) || 0).toLocaleString("ko-KR") + "점 · 격파 " +
+      ((result && result.destroyed) || 0) + "개" + (result && result.badge ? " · " + result.badge : "") + ". " + (cfg.overTail || "내일 다시 버텨보자.");
   }
-
-  const row = document.createElement("div");
-  row.className = "btn-row";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "action-btn primary";
-  btn.textContent = state === "intro" ? "시작하기" : "다시 도전";
-  btn.addEventListener("click", function () {
-    hideResult();
-    if (app.mental) app.mental.start();
-  });
-  row.appendChild(btn);
 
   card.appendChild(title);
   card.appendChild(desc);
-  card.appendChild(row);
+
+  if (state === "intro") {
+    // 1) 시작 버튼(첫 번째 버튼!) — 현재 선택된 스테이지로 시작
+    const startRow = document.createElement("div");
+    startRow.className = "btn-row md-start-row";
+    const startBtn = document.createElement("button");
+    startBtn.type = "button";
+    startBtn.id = "mdStartBtn";
+    startBtn.className = "action-btn primary";
+    startBtn.textContent = stage.label + " 시작하기";
+    startBtn.addEventListener("click", function () {
+      hideResult();
+      if (app.mental) app.mental.start(currentMentalStageId());
+    });
+    startRow.appendChild(startBtn);
+    card.appendChild(startRow);
+
+    // 2) 스테이지 선택 (해금된 단계만 선택 가능 · 잠긴 단계는 🔒)
+    const stageRow = document.createElement("div");
+    stageRow.className = "md-stage-row";
+    stageRow.setAttribute("role", "group");
+    stageRow.setAttribute("aria-label", "스테이지 선택");
+    const stageCap = document.createElement("span");
+    stageCap.className = "pref-label";
+    stageCap.textContent = "스테이지";
+    stageRow.appendChild(stageCap);
+    MENTAL_STAGES.forEach(function (s) {
+      const unlocked = Storage.isMentalStageUnlocked(app.settings, role, s.id);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pill-btn md-stage-btn";
+      b.dataset.stage = s.id;
+      b.setAttribute("aria-pressed", String(s.id === sid));
+      b.setAttribute("aria-disabled", String(!unlocked));
+      b.setAttribute("data-unlocked", String(unlocked));
+      b.textContent = (unlocked ? "" : "🔒 ") + s.label;
+      b.setAttribute("aria-label", s.label + (unlocked ? " 선택" : " (잠김 — 이전 단계를 클리어하면 열려요)"));
+      b.addEventListener("click", function () {
+        if (!Storage.isMentalStageUnlocked(app.settings, role, s.id)) {
+          toast("🔒 " + s.label + " — 이전 단계를 클리어하면 열려요!");
+          Sound.playUiTick();
+          return;
+        }
+        saveMentalStageSelection(s.id);
+        renderMentalOverlay("intro");
+        updateChips(null);
+        Sound.playUiTick();
+      });
+      stageRow.appendChild(b);
+    });
+    card.appendChild(stageRow);
+    primaryFocus = startBtn;
+  } else {
+    const row = document.createElement("div");
+    row.className = "btn-row";
+    // 다시 도전이 항상 첫 버튼 (기존 흐름 호환) · 다음 단계 버튼은 primary 로 왼쪽에
+    const retryStageBtn = document.createElement("button");
+    retryStageBtn.type = "button";
+    retryStageBtn.className = "action-btn";
+    retryStageBtn.textContent = "다시 도전";
+    retryStageBtn.addEventListener("click", function () {
+      hideResult();
+      if (app.mental) app.mental.start(currentMentalStageId());
+    });
+    row.appendChild(retryStageBtn);
+    primaryFocus = retryStageBtn;
+
+    if (state === "cleared") {
+      const nextStageId = Storage.nextMentalStage(stage.id);
+      if (nextStageId) {
+        const ns = getMentalStage(nextStageId);
+        const nb = document.createElement("button");
+        nb.type = "button";
+        nb.id = "mdOverlayNextStageBtn";
+        nb.className = "action-btn primary";
+        nb.dataset.stage = nextStageId;
+        nb.textContent = ns.endless ? "무한 모드 도전" : "다음 " + ns.label + " 도전";
+        nb.style.order = "-1";
+        nb.addEventListener("click", function () {
+          startMentalStage(nextStageId);
+        });
+        row.appendChild(nb);
+        primaryFocus = nb;
+      }
+    } else {
+      const pickBtn = document.createElement("button");
+      pickBtn.type = "button";
+      pickBtn.className = "action-btn";
+      pickBtn.textContent = "스테이지 선택";
+      pickBtn.addEventListener("click", function () {
+        renderMentalOverlay("intro");
+      });
+      row.appendChild(pickBtn);
+    }
+    card.appendChild(row);
+  }
+
   mdOverlay.appendChild(card);
 
-  if (state !== "intro") {
-    try { btn.focus({ preventScroll: true }); } catch (e) { /* noop */ }
+  if (state !== "intro" && primaryFocus) {
+    try { primaryFocus.focus({ preventScroll: true }); } catch (e) { /* noop */ }
   }
 }
 
 function handleMentalEnd(result) {
   const role = normalizeMentalRole(app.mentalRole);
-  const cfg = mentalRoleConfig(role) || {};
-  const deckId = cfg.deckId || "stress-defense";
+  const stageId = Storage.normalizeMentalStage(result.stage || currentMentalStageId(role));
+  const stage = getMentalStage(stageId);
+  const deckId = Storage.mentalDeckId(role, stageId);
   const label = role === "kid" ? "🛡️ 멘탈 방어전 · 자녀" : "🛡️ 멘탈 방어전";
+  let badge = typeof result.badge === "string" ? result.badge : "";
+  if (result.cleared) {
+    // 클리어 → 다음 단계 해금 (선택된 스테이지는 유지 · 다음 단계는 버튼으로 이동)
+    app.settings = Storage.recordMentalStageClear(role, stageId);
+    if (!badge) badge = stage.graduate ? "🎓 명예 졸업" : (stage.badge || ("잔소리 방어 Lv." + stage.num));
+  }
+  const statParts = [];
+  if (stage.endless) {
+    statParts.push("생존 " + Math.round(((result.survivalMs != null ? result.survivalMs : result.sessionDuration) || 0) / 1000) + "초");
+    statParts.push("웨이브 " + (result.wave || 1));
+    statParts.push("격파 " + (result.destroyed || 0) + "개");
+  } else {
+    statParts.push("점수 " + (result.score || 0).toLocaleString("ko-KR") + "점");
+    statParts.push("격파 " + (result.destroyed || 0) + "개");
+    statParts.push("Lv." + (result.level || 1));
+  }
   const meta = {
     mode: "mental",
     deckId: deckId,
+    stage: stageId,
+    stageLabel: stage.label,
+    badge: badge,
     isCustomDeck: app.custom.stressWords.length > 0,
     title: result.cleared ? label + " 클리어!" : label + " 종료",
-    sub: "점수 " + (result.score || 0).toLocaleString("ko-KR") + "점 · 격파 " + (result.destroyed || 0) + "개 · Lv." + (result.level || 1) + " · deckId: " + deckId
+    sub: "[" + stage.label + "]" + (badge ? " " + badge + " ·" : "") + " " + statParts.join(" · ") + " · deckId: " + deckId
   };
   recordAndShow(meta, result);
+  updateChips(null);
 }
 
 /* ---------------- 가상 키보드 표시 상태 → 레이아웃 ----------------
@@ -1298,7 +1561,7 @@ function goNext() {
     loadLongDeck();
   } else if (app.mode === "mental") {
     hideResult();
-    if (app.mental) app.mental.start();
+    if (app.mental) app.mental.start(currentMentalStageId());
   }
 }
 
@@ -1309,7 +1572,7 @@ function retry() {
   else if (app.mode === "long") loadLongDeck();
   else if (app.mode === "mental") {
     hideResult();
-    if (app.mental) app.mental.start();
+    if (app.mental) app.mental.start(currentMentalStageId());
   }
 }
 
@@ -1559,7 +1822,28 @@ function wireStaticHandlers() {
 
   copyBtn.addEventListener("click", copyShareText);
   if (shareBtn) shareBtn.addEventListener("click", shareResult);
+  if (certSaveBtn) {
+    certSaveBtn.addEventListener("click", function () {
+      saveCertCard();
+    });
+  }
+  if (certNickname) {
+    const saveNick = function () {
+      const v = String(certNickname.value || "").replace(/\s+/g, " ").trim().slice(0, 12);
+      app.settings = Storage.saveSettings({ certNickname: v });
+    };
+    certNickname.addEventListener("input", saveNick);
+    certNickname.addEventListener("change", saveNick);
+    certNickname.addEventListener("blur", saveNick);
+  }
   nextBtn.addEventListener("click", goNext);
+  if (resultNextStageBtn) {
+    resultNextStageBtn.addEventListener("click", function () {
+      if (app.mode !== "mental") return;
+      const nextStage = resultNextStageBtn.dataset.stage;
+      if (nextStage) startMentalStage(nextStage);
+    });
+  }
   retryBtn.addEventListener("click", retry);
 
   // 타깃 스테이지 아무 곳이나 눌러도 숨김 input 으로 포커스 (표시 = 입력이 하나로 합쳐진 인라인 영역)
@@ -1636,7 +1920,9 @@ function wireStaticHandlers() {
       } else if (aeTag === "BODY" || ae === typeInput || ae === mdInput) {
         e.preventDefault();
         if (!e.repeat) {
-          if (!nextBtn.hidden) goNext();
+          if (app.mode === "mental" && resultNextStageBtn && !resultNextStageBtn.hidden && resultNextStageBtn.dataset.stage) {
+            startMentalStage(resultNextStageBtn.dataset.stage);
+          } else if (!nextBtn.hidden) goNext();
           else retry();
         }
         return;

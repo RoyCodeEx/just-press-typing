@@ -50,8 +50,9 @@
 
 ### 3-3. 장문 연습
 - 작품의 줄(`lines`)을 한 줄씩 차례로 입력한다. 줄을 끝까지 치면 완료(ready) 상태가 되고 `Space` 또는 `Enter` 로 다음 줄로 넘어간다. 오타·미완성 상태에서도 1글자 이상 쳤으면 `Enter`(언제든) · `Space`(줄 끝까지 친 뒤)로 다음 줄로 넘어갈 수 있다. 진행 칩·힌트에 `줄 3 / 16` 을 보여 준다.
+- **3줄 표시 + 박스 바깥 `… 외 N줄` (003-5)**: 본문 박스(`#poemBox`) 안에는 **현재 줄 + 다음 2줄 = 최대 3줄**만 보여 준다(남은 줄이 3줄 미만이면 있는 만큼만, 이전 완료 줄은 박스에서 뺌). **`… 외 N줄`** 문구는 박스 **바깥쪽** `#poemMore`(`.poem-more`, 박스 바로 아래 오른쪽 정렬)에 표시하고 남은 줄이 없으면 숨긴다(N = `전체 줄 − (현재 줄 번호 + 2)`). 상단 진행 칩도 `줄 X / Y · 남은 N줄` 로 남은 줄 수(현재 줄 뒤 남은 줄)를 함께 보여 준다. 박스 안에는 순수 타이핑할 3줄만 남는다.
 - `Space`/`Enter` 는 완료 상태에서 `preventDefault()` 로 기본 동작(공백·줄바꿈 삽입)을 막고, 다음 줄 첫 글자 앞에 공백이 스며들지 않는다(IME/모바일 잔여 공백도 엔진이 제거).
-- `Enter`/줄바꿈 입력은 글자로 취급하지 않는다(진행 키). 활성 줄은 왼쪽 액센트 바(완료 시 초록빛), 완료 줄은 ✓ 와 흐린 색, 다음 줄은 반투명으로 보여 준다. 활성 줄 안에서 정타·오타·조합·캐럿가 인라인으로 그려지고, 완료 시 `#poemBox` 가 초록빛으로 맥박친다(활성 줄에 인라인 배지 없음).
+- `Enter`/줄바꿈 입력은 글자로 취급하지 않는다(진행 키). 활성 줄은 왼쪽 액센트 바(완료 시 초록빛), 다음 줄은 반투명으로 보여 준다(활성 줄이 항상 `#poemBox` 의 첫 자식). 활성 줄 안에서 정타·오타·조합·캐럿가 인라인으로 그려지고, 완료 시 `#poemBox` 가 초록빛으로 맥박친다(활성 줄에 인라인 배지 없음).
 - 마지막 줄에서 `Space`/`Enter` 를 누르면 완료 알림음('띵')과 함께 결과 카드가 나타난다.
 - 저작권 메타: 각 덱에 `licenseNote`, `sourceRef`, `checkedAt` 필수. 칩의 `title`(툴팁)에도 출처·확인일을 노출한다.
   - 애국가(1~4절) — `author: "작사 미상(공공저작물)"`
@@ -118,7 +119,41 @@
 - **목숨 1개**: 캔버스 가장자리의 붉은 심장박동 비네트(캔버스 진팅 + 래퍼 `.low-life` CSS `mdHeartbeat` 애니메이션). `prefers-reduced-motion: reduce` 에서는 맥동 없이 정적 붉은 틴트만.
 - **위험 구역**: 바닥선 위 마지막 **22%**(`DANGER_ZONE_FRAC 0.22`, 최소 44px) 이상인 단어는 `danger` 플래그가 서고 좌우로 바르르 떨리며(그리기 지터) 빨간 `DANGER` 태그가 붙는다.
 
-**디버그 스냅샷**: `mental.getDebug()` — 상태·드롭(종류·HP·danger)·팝업·슬로우/FEVER 타이머·하트비트·마지막 버스트/아이템/보스 결과(테스트용 읽기 전용).
+**디버그 스냅샷**: `mental.getDebug()` — 상태·드롭(종류·HP·danger·hide·sway·fake·revealed)·팝업·슬로우/FEVER 타이머·하트비트·마지막 버스트/아이템/보스 결과·단계(id·speedMul·concurrent·wave·revealLine)·goodPassed/goodMistakes/lastGoodSent/lastGoodMistake/lastFakeTrigger (테스트용 읽기 전용).
+
+### 3-6. 🛡️ 멘탈 방어전 5단계 + ∞ 무한 모드 (003-5)
+
+인트로 오버레이에서 역할별로 해금된 스테이지를 고른다(기본 선택 `Lv.1`, `settings.mentalStage.{dad,kid}` · 최고 해금 `settings.mentalUnlocked.{dad,kid}` 1~6 저장, 6 = `endless` 해금). 기존 테스트·기록 호환을 위해 **기본 시작은 Lv.1 이며 Lv.1 은 003-4 규칙과 완전히 같다**(속도 ×1.0 · 동시 2 · 가림/흔들림/함정 없음 · 특수 4격파 · 보스 8격파 · 속마음 팝업 1.2초). 스테이지 정의는 `js/mentalDefense.js` 의 `MENTAL_STAGES`.
+
+| 단계 | id | 이름 | 속도 배율 | 동시 낙하(일반+좋은 단어) | 가림 확률(안개/점멸/뒷글자) | 흔들림 확률·진폭 | 좋은 단어 | 페이크 가속 | 보스 간격 | 특수 간격 | 생성 기본 간격 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lv.1 | `lv1` | 워밍업 | ×1.00 | 2 | 0 | 0 | 0 | 0 | 8 | 4 | 1500 ms |
+| Lv.2 | `lv2` | 가속 | ×1.30 | 3 | 0 | 28% · 10px(±30%) | 0 | 0 | 8 | 5 | 1400 ms |
+| Lv.3 | `lv3` | 가려짐 | ×1.45 | 3 | 45% (40/30/30) | 12% · 8px | 0 | 0 | 8 | 5 | 1350 ms |
+| Lv.4 | `lv4` | 함정·혼란 | ×1.60 | 4 | 35% (40/30/30) | 15% · 9px | 22% · +80점 | 15% | 7 | 6 | 1250 ms |
+| Lv.5 | `lv5` | 보스 러시 | ×1.75 | 4 | 50% (40/30/30) | 35% · 10px (+ 가려진 단어는 항상 흔들림) | 20% · +80점 | 15% | 5 | 6 | 1150 ms |
+| ∞ | `endless` | 무한 모드 | 1.75 + 0.12×(웨이브−1) | 4 → 최대 7 (2웨이브마다 +1) | 50% | 35% · 10px | 20% · +80점 | 15% | 6 | 6 | 1100 ms |
+
+- 생성 간격은 레벨에 따라 `max(spawnMinMs, spawnBaseMs − (레벨−1)×110)` ms, 낙하 속도는 `(26 + (레벨−1)×9) × speedMul` px/s(±15%). (Lv.1 의 `1500/650/110` · `26/9` 는 기존 값 그대로.)
+- **동시 낙하**: 화면에 떠 있는 일반 단어(`word`) + 좋은 단어(`good`) 수가 `concurrent` 에 도달하면 새로 생성하지 않는다(보스·특수 아이템도 슬롯이 비어야 생성, 전체 상한 `MAX_DROPS 7` 유지).
+- **가려짐 (Lv.3+)**: 일반 단어의 `hide` 가 `fog`(반투명 안개가 흐르며 텍스트 알파 0.45→1 로 서서히 걷힘 · 정적 안개) / `blink`(알파 0.3~1 로 깜빡임) / `tail`(마지막 1글자를 `◼` 로 — 예: `잔소◼`). **안전장치**: 락온(정확히 일치) 또는 입력 중(접두 일치)이면 즉시 선명, **바닥선의 72% 아래(가까운 구간, `REVEAL_FRAC 0.72`)에 오면 자동으로 선명**해져 억울하게 실수하지 않는다. `prefers-reduced-motion: reduce` 에서는 안개 흐름·점멸·흔들림을 멈추고 정적인 반투명 상태로 보여 준다(가림·하단 자동 선명 규칙은 유지).
+- **흔들림 (Lv.2+)**: 단어별 `sway` 진폭(px)·주기로 `x = baseX + sin(t)·sway` 지그재그 낙하(좌우 6px ~ 화면 안). Lv.5+ 는 가려진 단어가 항상 흔들리는 복합 기믹, 보스도 흔들림.
+- **좋은(함정) 단어 (Lv.4+)**: `data/stressWords.json` 의 `goodWords`(40대 가장: 월급날·칭찬·조기퇴근·인센티브·로또당첨·주말휴가 / 자녀: 칭찬받음·만점·자유방학·치킨당첨·일찍하원·선물받음 — **특수 아이템·보스·일반 단어와 겹치지 않음**). 시각 디자인은 특수 아이템(골드·네온 `★`)과 분리된 **차분한 초록 보호 테두리 + `🌿` 배지 + "🌿 치지 말고 보내기" 캡션**. 락온 후 제출하면 목숨 −1 · 실수 팝업("앗! 좋은 말이었어요 — 치지 마세요!") · 실수 +1 · 콤보 리셋(점수 없음, `goodMistakes`). 잡지 않고 바닥으로 보내면 **보너스 +80점** · "잘 넘겼어요! +80" 팝업 · 충격파 링(목숨·스트레스 변화 없음, `goodPassed`). 놓쳐도 벌점 없음, `연차`(전체 소거)의 소거 대상에서도 제외.
+- **페이크 가속 (Lv.4+)**: 해당 단어는 초기 속도 ×0.72 로 느리게 내려오다가 바닥선 위 42% 높이(`FAKE_TRIGGER_FRAC`)를 지나면 한 번만 ×1.7 로 훅 빨라진다(`fake` · `fakeDone`).
+- **보스 러시 (Lv.5)**: 보스 간격 5격파(기본 8), 복합 가림+흔들림, **반투명 속마음 팝업** — 속마음/보스 팝업이 더 크고(15px·32px 필) 반투명(알파 0.62, 배경 55%)하며 2.2초(`THOUGHT_POPUP_MS`)간 화면 일부를 덮는다. 스트레스 0% 달성(클리어) 시 배지 `🎓 명예 졸업`.
+- **∞ 무한 모드**: Lv.5 클리어로 해금(`mentalUnlocked 6`). 20격파(`ENDLESS_WAVE_WORDS`)마다 웨이브 +1(속도 +0.12씩 계속 상승, 동시 낙하는 2웨이브마다 +1 최대 7). 스트레스가 0%가 되어도 클리어하지 않고 0% 고정으로 계속 진행하며, 목숨이 0이 되어 끝나면 **생존 시간 · 웨이브 · 격파 수**를 기록한다.
+- **진행·해금·버튼**: 클리어 시 다음 단계 해금(`recordMentalStageClear`, lv1→2 … lv5→6). 결과 카드에 도달 단계·배지(`잔소리 방어 Lv.N`, `🎓 명예 졸업`, `∞ 무한 모드 N초 · 격파 M`)·`#resultNextStageBtn`(`[다음 Lv.N 도전 ▶]` / Lv.5 클리어 시 `[무한 모드 도전 ▶]`, 미클리어·무한 모드 종료 시 숨김)을 보여 준다. 클리어/종료 오버레이 버튼: `[다시 도전]`(같은 단계, 첫 버튼) + 클리어 시 `[다음 Lv.N 도전]` / `[무한 모드 도전]`, 종료 시 `[스테이지 선택]`. 인트로의 스테이지 버튼 6개(`.md-stage-btn`, `data-stage`, 잠긴 단계는 `🔒` · `aria-disabled` · 클릭 시 잠금 토스트)와 시작 버튼(`#mdStartBtn`, 첫 버튼 — 현재 선택 단계로 시작). **선택은 클리어해도 자동으로 바뀌지 않으며**(기존 Lv.1 흐름·기록 호환), 사용자가 `[다음 Lv.N 도전]`/스테이지 버튼을 눌렀을 때만 `settings.mentalStage` 가 바뀐다.
+- **단계별 기록 deckId**: Lv.1 은 기존 호환을 위해 `stress-defense` / `stress-defense-kid` 를 그대로 쓰고 `stage: "lv1"` 을 함께 저장. Lv.2~5·∞ 는 `stress-defense-lv2` … `-lv5`, `-endless` / `stress-defense-kid-lv2` … `-lv5`, `-endless` 로 분리하며 기록에 `stage`, `destroyed`, `badge`, `wave` 를 추가 저장한다(`Storage.mentalDeckId(role, stageId)` · `nextMentalStage` · `recordMentalStageClear`).
+
+### 3-7. 🖼️ 인증 카드 이미지(PNG) 저장·공유 (003-5)
+
+- 결과 카드의 `#certSaveBtn`(`🖼️ 인증 카드 저장`)으로 **순수 HTML5 `<canvas>` 로 100% 로컬 생성**한 1080×1080 PNG 인증 카드를 저장한다(`js/certCard.js`, 외부 라이브러리·CDN·DB 없음, 네트워크 요청 없음).
+- 구성: 브랜드 `일단 눌러보는 타자` + 모드·역할 배지(`장문 연습` / `낱말 연습` / `단문 연습` / `멘탈 방어전 · 40대 가장` / `멘탈 방어전 · 자녀`) · 헤드라인·부제 · 2열 기록 타일 4~6개 · 선택형 닉네임(비우면 `도전자`) · 날짜(`YYYY-MM-DD`) · 라이브 URL(`roycodeex.github.io/just-press-typing/`).
+  - 장문: 타수(자소/분) · 정확도 · 오타 · 작품(덱 제목) · 제목 `장문 완료 · ○○`
+  - 멘탈 방어전: 도달 단계(Lv.1~5 / ∞ 무한 모드) · 획득 배지 · 점수 · 격파 수 · 최대 콤보 · 타수(무한 모드는 생존 시간 · 격파 수 · 웨이브 · 최대 콤보)
+- 팔레트: 다크/라이트 테마과 40대 앰버 / 자녀 민트 톤(멘탈 방어전 자녀 역할은 민트 팔레트 사용).
+- 닉네임 입력 `#certNickname`(결과 카드 안, `maxlength 12`, 선택) — 입력하면 `settings.certNickname` 에 저장되고 카드에 반영되며 비우면 `도전자`.
+- 저장 흐름: 모바일에서 `navigator.share` + `navigator.canShare({files})` 가 가능하고 `canvas.toBlob` 을 지원하면 PNG `File` 로 공유 시트(`app.lastCertDelivery.method = "share"`), 아니면 `canvas.toDataURL("image/png")` → `<a download="just-press-typing-cert-<mode>[-<stage>]-<YYYY-MM-DD>.png">` 자동 다운로드(`method = "download"`). 생성 모델·파일명은 `app.lastCert` 에 남는다(테스트·디버그용).
 
 ## 4. 디자인 토큰 & 타이포그래피
 
@@ -235,10 +270,11 @@
 
 ### 9-6. 결과 요약 카드
 - 제목(모드 · 덱), 부제(`deckId` · 문장/낱말/줄 정보), **타수 · 정확도 · 오타 · 최고 콤보** 4지표 + 직전 기록/최고 기록 대비 델타(신기록 표시).
-- 버튼: **`[기록 복사]`** — `[일단 눌러보는 타자] 제목 / deckId · 타수 CPM · 정확도 · 오타 · 최고 콤보 / https://roycodeex.github.io/just-press-typing/ / #일단눌러보는타자 #타자연습` 텍스트를 클립보드에 복사(실패 시 `execCommand` 폴백, 토스트 안내), **`[📤 공유]`**(Web Share API `navigator.share` 지원 시에만 표시 — `{ title, text }` 로 OS 공유 시트를 열고, 사용자가 닫은 `AbortError` 는 조용히 무시, 그 밖의 실패는 기록 복사로 대체), **`[다음 낱말 덱: ○○ ▶]` / `[다음 단문 덱: ○○ ▶]` / `[다음 작품: ○○ ▶]`** (다음 덱 이름을 붙여 표시, 다음 덱으로 이동), **`[다시 도전]`** (같은 덱을 다시 시작). 다음 덱이 같은 덱뿐이면 `[단문 덱 다시 하기]` 등으로 바뀐다.
-- 버튼 아래 `#resultNextHint`(`.result-next-hint`)에 `Enter로 다음 낱말 덱 🎒 아이 학교 (낱말 11개) 이어서` 같은 다음 덱 안내를 보여 준다. 멘탈 방어전은 `Enter 또는 [다시 도전]으로 한 판 더 도전해요.`
+- 버튼: **`[기록 복사]`** — `[일단 눌러보는 타자] 제목 / deckId · 타수 CPM · 정확도 · 오타 · 최고 콤보 / https://roycodeex.github.io/just-press-typing/ / #일단눌러보는타자 #타자연습` 텍스트를 클립보드에 복사(실패 시 `execCommand` 폴백, 토스트 안내), **`[📤 공유]`**(Web Share API `navigator.share` 지원 시에만 표시 — `{ title, text }` 로 OS 공유 시트를 열고, 사용자가 닫은 `AbortError` 는 조용히 무시, 그 밖의 실패는 기록 복사로 대체), **`[다음 낱말 덱: ○○ ▶]` / `[다음 단문 덱: ○○ ▶]` / `[다음 작품: ○○ ▶]`** (다음 덱 이름을 붙여 표시, 다음 덱으로 이동), **`[resultNextStageBtn]`**(멘탈 방어전 클리어 시 `[다음 Lv.N 도전 ▶]` / Lv.5 클리어 시 `[무한 모드 도전 ▶]`, 그 외 숨김), **`[다시 도전]`** (같은 덱/같은 단계를 다시 시작). 다음 덱이 같은 덱뿐이면 `[단문 덱 다시 하기]` 등으로 바뀐다.
+- 버튼 아래 `#certNickname` + `🖼️ 인증 카드 저장`(`#certSaveBtn`) 줄 — §3-7 인증 카드 이미지(PNG).
+- 버튼 아래 `#resultNextHint`(`.result-next-hint`)에 `Enter로 다음 낱말 덱 🎒 아이 학교 (낱말 11개) 이어서` 같은 다음 덱 안내를 보여 준다. 멘탈 방어전은 `도달 단계: Lv.3 가려짐 · 배지: 잔소리 방어 Lv.3. Enter 또는 [다음 Lv.4 도전]으로 이어서 도전해요.` 처럼 도달 단계·배지·다음 단계 안내를 보여 준다. (Enter 는 다음 단계 버튼이 보이면 그 단계로, 아니면 같은 단계 다시 도전.)
 - 조수 캐릭터 **방글이** 슬롯(🐱 아이콘 + 이름 배지)을 카드 우상단에 둔다.
-- 멘탈 방어전 결과 카드에는 점수·격파 수·레벨이 부제로 들어가고 `다음` 버튼은 숨긴다.
+- 멘탈 방어전 결과 카드 부제: `[Lv.N 이름] 배지 · 점수 · 격파 N개 · Lv.X · deckId: <단계별 deckId>` (무한 모드는 `생존 N초 · 웨이브 W · 격파 N개 · deckId: stress-defense-endless`). `다음` 버튼(`#nextBtn`)은 숨긴다.
 
 ## 10. 저장 스키마 (`js/storage.js`, `localStorage`)
 
@@ -268,11 +304,13 @@
 ```
 - v1 필수: `mode`, `deckId`, `cpm`, `accuracy`, `errorCount`, `timestamp`
 - v2 확장 예약(지금부터 저장): `charErrors`(글자별 오타 맵), `sessionDuration`(ms), `streak`(최고 콤보), `isCustomDeck` (+ 멘탈 방어전 `score`)
+- 003-5 추가: `stage`(`lv1`~`lv5`·`endless`), `destroyed`(격파 수), `badge`(획득 배지), `wave`(무한 모드 웨이브) — 멘탈 방어전 기록에만 붙는다.
 - **최근 500건 롤링 보관** (`slice(-500)`), `addRecord` 는 직전 기록·이전 최고를 함께 반환.
 
 ### 10-2. `jpt.settings`
-`{ schemaVersion: 1, theme: null|"dark"|"light", sound: "off"|"thock"|"clicky"|"typewriter"|"bogeul"|"ppyong"|"tongtong"|"ttalkkak", hud: "simple"|"gauge", keyboardVisible: null|boolean, keyboardTheme: "amber"|"emerald"|"sky"|"rose"|"cream" }`
+`{ schemaVersion: 1, theme: null|"dark"|"light", sound: "off"|"thock"|"clicky"|"typewriter"|"bogeul"|"ppyong"|"tongtong"|"ttalkkak", hud: "simple"|"gauge", keyboardVisible: null|boolean, keyboardTheme: "amber"|"emerald"|"sky"|"rose"|"cream", mentalRole: "dad"|"kid", mentalStage: { dad, kid }, mentalUnlocked: { dad, kid }, certNickname: string }`
 - `theme: null` 은 시스템 설정 따름, `keyboardVisible: null` 은 기기 기본(모바일 숨김 / PC 표시), `keyboardTheme` 기본값은 `amber`.
+- `mentalStage`: 역할별 선택 스테이지(`lv1`~`lv5`·`endless`), 잠긴 단계가 저장돼 있으면 로드 시 `lv1` 로 보정. `mentalUnlocked`: 역할별 최고 해금 단계 1~6(6 = `endless`). `certNickname`: 인증 카드 닉네임(공백 정리 후 최대 12자, 비우면 `도전자`).
 
 ### 10-3. `jpt.customDecks`
 `{ schemaVersion: 1, updatedAt, sentences: [{id,text,createdAt}], words: [...], stressWords: [...] }` (종류별 최대 300개)
@@ -343,6 +381,7 @@ just-press-typing/
     ├── filter.js
     ├── storage.js
     ├── mentalDefense.js
+    ├── certCard.js
     └── app.js
 ```
 
