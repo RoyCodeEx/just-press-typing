@@ -1,6 +1,6 @@
 # 일단 눌러보는 타자 — v1 SPEC
 
-- 정리일: 2026-12-25 (003-3 반영: 배너·타건음 4종·단문 덱 분할·공유/OG·테스트 포함 · 003-4 반영: 아이 잔소리 타파 덱·멘탈 방어전 역할 분리)
+- 정리일: 2026-12-25 (003-3 반영: 배너·타건음 4종·단문 덱 분할·공유/OG·테스트 포함 · 003-4 반영: 아이 잔소리 타파 덱·멘탈 방어전 역할 분리 · 003-5 반영: 장문 3줄+`… 외 N줄`·멘탈 방어전 5단계+∞ 무한 모드·인증 카드 PNG · 003-6 반영: 멘탈 방어전 인트로 축약·`? 규칙` 패널·UI 마감(disabled·토스트·로딩)·다크 배너 크롭 보정·문서 정합성)
 - 상태: v1 구현 완료 (정적 웹 · 빌드 없음)
 - 문서 목적: 구현된 v1 의 동작 규칙과 데이터·저장 스키마·디자인 토큰을 한 곳에 고정한다.
 
@@ -40,7 +40,7 @@
 - **아이 입장 단문 (003-4)**: `data/sentences.json` 의 `additionalDecks[0]`(`deckId: kid-nagging`, 15문장, 카테고리별 5문장)을 같은 규칙으로 분할합니다 — `kid-nagging-counter`(잔소리 반격) · `kid-nagging-school`(학교·학원) · `kid-nagging-vacation`(방학·일상) · 전체 `kid-nagging`(15문장). 덱 목록 순서는 아빠 분할 6 → 아이 분할 3 → (커스텀) → `kid-nagging` → `dad-daily`(맨 뒤)이며, 아이 덱 기록은 `kid-nagging*` 으로 저장되어 `dad-daily*` 기록과 충돌하지 않습니다.
 - 덱의 문장 전체를 한 판으로 이어서 연습한다. 진행 칩·힌트에 `문장 3 / 3` 처럼 현재 위치를 보여 준다. `다음 문장` 건너뛰기 / `다시 도전` / 드롭다운으로 덱 변경(카테고리 단문 6종 + 전체 15문장 + `내 커스텀 단문`).
 - 문장을 끝까지 입력해 완료(ready) 상태가 되면, `Space` 또는 `Enter` 로 다음 문장으로 넘어간다. **오타가 남았거나 일부만 입력한 상태에서도** 1글자 이상 쳤다면 `Enter`(언제든) · `Space`(문장 끝까지 친 뒤 또는 완료 상태)로 다음 문장으로 넘어갈 수 있고, 틀린 글자와 건너뛴 남은 글자는 오타 수에 반영되어 정확도가 내려간다. **마지막 문장에서 `Space`/`Enter` 를 누르면** 맑은 완료 알림음('띵')과 함께 결과 카드가 나타난다(문장 1개마다 결과 카드가 먼저 뜨지 않는다). 결과 카드에서는 `Enter` 또는 다음 덱 버튼으로 다음 단문 덱을 이어서 시작한다 — 단문 덱이 1개뿐일 때(커스텀·분할 덱이 없고 전체 덱만 있는 상태) 버튼이 `단문 덱 다시 하기`, 안내가 `Enter로 같은 단문 덱(40대 일상 단문)을 처음부터 다시 시작해요 · 지금은 단문 덱이 이 1개뿐이에요.` 로 표시된다.
-- **인라인 표시**: 별도 입력창 상자(`.type-input-bar`) 없이 `#typingTarget` 박스 안에서 정타(밝음)·오타(빨강 + 물결 밑줄 + 옅은 배경)·조합 중(파랑)·대기(흐림)와 캐럿가 그려지고, 완료 시 타깃 박스가 초록빛으로 맥박친다. 완료 안내는 아래 힌트 줄이 담당하며 타깃 문자열 안에 배지를 넣지 않는다(중앙 정렬 밀림 방지).
+- **인라인 표시**: 별도 입력창 상자(`.type-input-bar`) 없이 `#typingTarget` 박스 안에서 정타(밝음)·오타(빨강 + 물결 밑줄 + 옅은 배경)·조합 중(파랑)·대기(흐림)와 캐럿이 그려지고, 완료 시 타깃 박스가 초록빛으로 맥박친다. 완료 안내는 아래 힌트 줄이 담당하며 타깃 문자열 안에 배지를 넣지 않는다(중앙 정렬 밀림 방지).
 
 ### 3-2. 낱말 연습
 - 덱의 낱말을 **무작위 순서**로 한 판(덱 전체 10~12개) 진행한다. 진행 칩·힌트에 `낱말 4 / 10` 을 보여 준다.
@@ -52,7 +52,7 @@
 - 작품의 줄(`lines`)을 한 줄씩 차례로 입력한다. 줄을 끝까지 치면 완료(ready) 상태가 되고 `Space` 또는 `Enter` 로 다음 줄로 넘어간다. 오타·미완성 상태에서도 1글자 이상 쳤으면 `Enter`(언제든) · `Space`(줄 끝까지 친 뒤)로 다음 줄로 넘어갈 수 있다. 진행 칩·힌트에 `줄 3 / 16` 을 보여 준다.
 - **3줄 표시 + 박스 바깥 `… 외 N줄` (003-5)**: 본문 박스(`#poemBox`) 안에는 **현재 줄 + 다음 2줄 = 최대 3줄**만 보여 준다(남은 줄이 3줄 미만이면 있는 만큼만, 이전 완료 줄은 박스에서 뺌). **`… 외 N줄`** 문구는 박스 **바깥쪽** `#poemMore`(`.poem-more`, 박스 바로 아래 오른쪽 정렬)에 표시하고 남은 줄이 없으면 숨긴다(N = `전체 줄 − (현재 줄 번호 + 2)`). 상단 진행 칩도 `줄 X / Y · 남은 N줄` 로 남은 줄 수(현재 줄 뒤 남은 줄)를 함께 보여 준다. 박스 안에는 순수 타이핑할 3줄만 남는다.
 - `Space`/`Enter` 는 완료 상태에서 `preventDefault()` 로 기본 동작(공백·줄바꿈 삽입)을 막고, 다음 줄 첫 글자 앞에 공백이 스며들지 않는다(IME/모바일 잔여 공백도 엔진이 제거).
-- `Enter`/줄바꿈 입력은 글자로 취급하지 않는다(진행 키). 활성 줄은 왼쪽 액센트 바(완료 시 초록빛), 다음 줄은 반투명으로 보여 준다(활성 줄이 항상 `#poemBox` 의 첫 자식). 활성 줄 안에서 정타·오타·조합·캐럿가 인라인으로 그려지고, 완료 시 `#poemBox` 가 초록빛으로 맥박친다(활성 줄에 인라인 배지 없음).
+- `Enter`/줄바꿈 입력은 글자로 취급하지 않는다(진행 키). 활성 줄은 왼쪽 액센트 바(완료 시 초록빛), 다음 줄은 반투명으로 보여 준다(활성 줄이 항상 `#poemBox` 의 첫 자식). 활성 줄 안에서 정타·오타·조합·캐럿이 인라인으로 그려지고, 완료 시 `#poemBox` 가 초록빛으로 맥박친다(활성 줄에 인라인 배지 없음).
 - 마지막 줄에서 `Space`/`Enter` 를 누르면 완료 알림음('띵')과 함께 결과 카드가 나타난다.
 - 저작권 메타: 각 덱에 `licenseNote`, `sourceRef`, `checkedAt` 필수. 칩의 `title`(툴팁)에도 출처·확인일을 노출한다.
   - 애국가(1~4절) — `author: "작사 미상(공공저작물)"`
@@ -69,7 +69,7 @@
 
 - **역할 선택 (003-4)**: 멘탈 방어전 패널 맨 위 `역할` 스위치 `[👨 40대 가장]` / `[🎒 자녀]`(`#mdRoleSwitch`, `.md-role-btn`, `aria-pressed`), 현재 역할 배지(`#mdRoleBadge`), 상태 문구(`#mdRoleStatus`), 컨테이너 `#mentalPanel[data-md-role="dad"|"kid"]`. 기본값은 `dad`(기존 호환), 선택은 `settings.mentalRole` 에 저장합니다. 진행 중 역할을 바꾸면 그 판은 멈추고 새 역할의 인트로 오버레이로 돌아갑니다.
   - **40대 가장 (`dad`, `deckId: stress-defense`)**: 최상위 4개 카테고리(31단어) · 아이템 `칼퇴`(slow)·`연차`(nuke)·`보너스`(heal) · 보스 `연말정산`·`전사장애`·`총체적난국`·`감사실사`·`긴급패치` · 40대 속마음 팝업 · 기본 앰버/골드 톤.
-  - **자녀 (`kid`, `deckId: stress-defense-kid`)**: `roles.kid` 의 4개 카테고리(잔소리·학교·학원·속마음 반격·집·방학, 40단어) · 아이템 `휴강`(slow, ❄ 휴강 슬로우 5.0s)·`자유시간`(nuke)·`용돈인상`(heal, 목숨+1·-15%p) · 보스 `시험기간`·`성적표발표`·`방학숙제폭탄`·`학부모상담`·`휴대폰압수` · 자녀 속마음 팝업(`quips` 28 · `bossQuips` 5 · `quipFallback` 8) · 인트로/클리어/종료 문구(`introTitle`·`introDesc`·`clearedTitle`·`overTitle`) · 은은한 민트/티일 강조색(`.mental-panel[data-md-role="kid"]` 에서 `--accent`·`--accent-soft`·`--hot`·`--gold` 와 캔버스 테두리만 덮어씀, 라이트/다크 테마·배너 2종 유지).
+  - **자녀 (`kid`, `deckId: stress-defense-kid`)**: `roles.kid` 의 4개 카테고리(잔소리·학교·학원·속마음 반격·집·방학, 40단어) · 아이템 `휴강`(slow, ❄ 휴강 슬로우 5.0s)·`자유시간`(nuke)·`용돈인상`(heal, 목숨+1·-15%p) · 보스 `시험기간`·`성적표발표`·`방학숙제폭탄`·`학부모상담`·`휴대폰압수` · 자녀 속마음 팝업(`quips` 28 · `bossQuips` 5 · `quipFallback` 8) · 인트로/클리어/종료 문구(`introTitle`·`introLead`·`introDesc`·`clearedTitle`·`overTitle`) · 은은한 민트/티일 강조색(`.mental-panel[data-md-role="kid"]` 에서 `--accent`·`--accent-soft`·`--hot`·`--gold` 와 캔버스 테두리만 덮어씀, 라이트/다크 테마·배너 2종 유지).
   - 두 역할 모두 `fever` 규칙과 20개 격파·목숨 3·레벨/점수 규칙은 동일하게 공유합니다. 커스텀 멘탈 단어는 어느 역할의 풀에도 함께 붙습니다.
 - **규칙(구현 수치)**
   - 스트레스 지수: 100% 시작. 단어 격파 시 −5%p, 단어를 바닥에 떨어뜨리면 +4%p (최대 100%). **20개를 격파해 0% 가 되면 클리어** → *"오늘 하루, 잘 버텼다!"*
@@ -142,7 +142,7 @@
 - **페이크 가속 (Lv.4+)**: 해당 단어는 초기 속도 ×0.72 로 느리게 내려오다가 바닥선 위 42% 높이(`FAKE_TRIGGER_FRAC`)를 지나면 한 번만 ×1.7 로 훅 빨라진다(`fake` · `fakeDone`).
 - **보스 러시 (Lv.5)**: 보스 간격 5격파(기본 8), 복합 가림+흔들림, **반투명 속마음 팝업** — 속마음/보스 팝업이 더 크고(15px·32px 필) 반투명(알파 0.62, 배경 55%)하며 2.2초(`THOUGHT_POPUP_MS`)간 화면 일부를 덮는다. 스트레스 0% 달성(클리어) 시 배지 `🎓 명예 졸업`.
 - **∞ 무한 모드**: Lv.5 클리어로 해금(`mentalUnlocked 6`). 20격파(`ENDLESS_WAVE_WORDS`)마다 웨이브 +1(속도 +0.12씩 계속 상승, 동시 낙하는 2웨이브마다 +1 최대 7). 스트레스가 0%가 되어도 클리어하지 않고 0% 고정으로 계속 진행하며, 목숨이 0이 되어 끝나면 **생존 시간 · 웨이브 · 격파 수**를 기록한다.
-- **진행·해금·버튼**: 클리어 시 다음 단계 해금(`recordMentalStageClear`, lv1→2 … lv5→6). 결과 카드에 도달 단계·배지(`잔소리 방어 Lv.N`, `🎓 명예 졸업`, `∞ 무한 모드 N초 · 격파 M`)·`#resultNextStageBtn`(`[다음 Lv.N 도전 ▶]` / Lv.5 클리어 시 `[무한 모드 도전 ▶]`, 미클리어·무한 모드 종료 시 숨김)을 보여 준다. 클리어/종료 오버레이 버튼: `[다시 도전]`(같은 단계, 첫 버튼) + 클리어 시 `[다음 Lv.N 도전]` / `[무한 모드 도전]`, 종료 시 `[스테이지 선택]`. 인트로의 스테이지 버튼 6개(`.md-stage-btn`, `data-stage`, 잠긴 단계는 `🔒` · `aria-disabled` · 클릭 시 잠금 토스트)와 시작 버튼(`#mdStartBtn`, 첫 버튼 — 현재 선택 단계로 시작). **선택은 클리어해도 자동으로 바뀌지 않으며**(기존 Lv.1 흐름·기록 호환), 사용자가 `[다음 Lv.N 도전]`/스테이지 버튼을 눌렀을 때만 `settings.mentalStage` 가 바뀐다.
+- **진행·해금·버튼**: 클리어 시 다음 단계 해금(`recordMentalStageClear`, lv1→2 … lv5→6). 결과 카드에 도달 단계·배지(`잔소리 방어 Lv.N`, `🎓 명예 졸업`, `∞ 무한 모드 N초 · 격파 M`)·`#resultNextStageBtn`(`[다음 Lv.N 도전 ▶]` / Lv.5 클리어 시 `[무한 모드 도전 ▶]`, 미클리어·무한 모드 종료 시 숨김)을 보여 준다. 클리어/종료 오버레이 버튼: `[다시 도전]`(같은 단계, 첫 버튼) + 클리어 시 `[다음 Lv.N 도전]` / `[무한 모드 도전]`, 종료 시 `[스테이지 선택]`. 인트로의 스테이지 버튼 6개(`.md-stage-btn`, `data-stage`, 잠긴 단계는 `🔒` · `aria-disabled` · 실제 `disabled` 속성 · 클릭 시 잠금 토스트)와 시작 버튼(`#mdStartBtn`, 현재 선택 단계로 시작 · 003-6 인트로 카드에서는 칩·힌트 아래 마지막 버튼). **선택은 클리어해도 자동으로 바뀌지 않으며**(기존 Lv.1 흐름·기록 호환), 사용자가 `[다음 Lv.N 도전]`/스테이지 버튼을 눌렀을 때만 `settings.mentalStage` 가 바뀐다.
 - **단계별 기록 deckId**: Lv.1 은 기존 호환을 위해 `stress-defense` / `stress-defense-kid` 를 그대로 쓰고 `stage: "lv1"` 을 함께 저장. Lv.2~5·∞ 는 `stress-defense-lv2` … `-lv5`, `-endless` / `stress-defense-kid-lv2` … `-lv5`, `-endless` 로 분리하며 기록에 `stage`, `destroyed`, `badge`, `wave` 를 추가 저장한다(`Storage.mentalDeckId(role, stageId)` · `nextMentalStage` · `recordMentalStageClear`).
 
 ### 3-7. 🖼️ 인증 카드 이미지(PNG) 저장·공유 (003-5)
@@ -155,9 +155,21 @@
 - 닉네임 입력 `#certNickname`(결과 카드 안, `maxlength 12`, 선택) — 입력하면 `settings.certNickname` 에 저장되고 카드에 반영되며 비우면 `도전자`.
 - 저장 흐름: 모바일에서 `navigator.share` + `navigator.canShare({files})` 가 가능하고 `canvas.toBlob` 을 지원하면 PNG `File` 로 공유 시트(`app.lastCertDelivery.method = "share"`), 아니면 `canvas.toDataURL("image/png")` → `<a download="just-press-typing-cert-<mode>[-<stage>]-<YYYY-MM-DD>.png">` 자동 다운로드(`method = "download"`). 생성 모델·파일명은 `app.lastCert` 에 남는다(테스트·디버그용).
 
+### 3-8. 멘탈 방어전 인트로 축약 · `? 규칙` · UI 마감 (003-6)
+
+- **인트로 오버레이 축약**: `renderMentalOverlay("intro")` 의 `.md-overlay-card.is-intro` 는 **제목(`.md-title`) → 한 줄 안내(`.md-lead`, `introLead` 또는 기본 한 줄) → 스테이지 칩(`.md-stage-row`) → 한 줄 요약 힌트(`#mdStageHint`, `role="status" aria-live="polite"`) → 바로 시작 버튼(`#mdStartBtn`)** 순서로만 구성한다. 상세 규칙 문단(`introDesc`·단계 설명)은 인트로에서 빼고 `? 규칙` 패널로 옮긴다. 카드 패딩·간격·글자 크기를 줄여 좁은 모바일 캔버스(256px, 키보드 표시)에서도 스크롤 없이 한 화면에 들어간다.
+- **스테이지 한 줄 힌트**: `MENTAL_STAGES[].hint` (예: `Lv.1 · 기본 속도로 몸풀기`, `Lv.3 · 일부 글자가 가려져요`) · `getMentalStageHint(id)`(미지의 id 는 Lv.1 힌트). 칩을 선택하면 선택이 저장되고 오버레이가 다시 그려지며 힌트·시작 버튼 문구(`Lv.N 이름 시작하기`)·`aria-pressed` 가 함께 갱신된다.
+- **잠긴 스테이지 칩**: `🔒` 글자 + `aria-disabled="true"` + `data-unlocked="false"` 에 더해 **HTML `disabled` 속성(`b.disabled = true` · `disabled` 속성)** 을 실제로 부여한다(키보드 포커스·오클릭 방지). 잠금 클릭 가드는 보조로 남겨 두고 토스트로 안내한다.
+- **`? 규칙` 도움말**: 멘탈 방어전 헤더(`.md-role-bar` 오른쪽 `.md-role-right`)의 `#mdRulesBtn`(`? 규칙`, `aria-expanded` · `aria-controls="mdRulesPanel"`)으로 캔버스 위 패널 `#mdRulesPanel`(`role="dialog" aria-modal="false" aria-labelledby="mdRulesTitle"`, 스크롤 가능)을 연다. 패널은 `#mdRulesTitle` · `#mdRulesCloseBtn` · `#mdRulesBody` 로 이루어지고 열 때 `renderMentalRules()` 가 현재 역할 기준으로 기본 규칙(`introDesc`) · 🔥 FEVER TIME · 특수 아이템 · 보스 단어 · 좋은 단어 함정 · 가림 기믹 · 페이크 가속 · 스테이지 한 줄 요약 · 5단계 + 무한 모드 · 위기 연출을 채운다. 역할을 바꾸면 열린 패널 내용을 다시 채우고, `Esc` · 닫기 버튼 · 멘탈 방어전 밖 모드로 나가면 닫힌다.
+- **역할 칩 구분점 제거**: `updateChips()` 의 멘탈 방어전 칩에서 역할 앞 `· ` 를 뺀다 — `👨 40대 가장` / `🎒 자녀` 만 별도 칩으로 표시한다.
+- **토스트 위치**: `toast(message, { placement: "top" })` 는 `.toast-top` 클래스를 붙여 화면 상단 중앙(`top: calc(12px + env(safe-area-inset-top))`, `bottom: auto`)에 띄운다. 역할 전환 토스트와 잠긴 스테이지 토스트가 이 방식을 써서 인트로의 `Lv.N 시작하기` 버튼을 가리지 않는다.
+- **로딩 스켈레톤**: `index.html` 의 `#typingTarget` 은 처음에 `<span class="target-loading">문장을 불러오는 중…</span>` 와 `aria-busy="true"` 를 담고 있다가, 첫 `renderCharsInto()` 가 내용을 교체하면서 `aria-busy` 를 해제한다. `words.json` 등 데이터 로딩이 끝나기 전까지 타깃 박스가 비어 보이지 않는다.
+- **다크 배너 크롭 보정**: `.ad-slot.has-banner .ad-banner` 에 `object-fit: cover; object-position: center top` 을 두고, 배너 모드(`html[data-ad-mode="banner"] .ad-slot.has-banner`)에는 `aspect-ratio: 1792 / 448; min-height: 0` 을 적용해 1792×448(4:1) 원본 비율을 폭에 맞춰 유지한다. 상단 말풍선("야근"·"마감")과 하단 안내 칩이 모든 폭에서 잘리지 않는다(기존 CSS 높이 변수는 실제 광고용 기본값으로 유지).
+- **문서 정합성**: `README.md` 기본 테마 표기를 코드 실제 동작(저장값 없음 → `prefers-color-scheme` 추종, 없으면 다크 토큰)에 맞추고 오타(`캐럿가`·`앨버 글로우`·`잇닫는`)를 고쳤다. CI 는 `.github/workflows/test.yml` 미적용 · `ci/github-actions-test.yml` 템플릿만 있는 상태로 문서를 맞추고 수동 복사 절차를 명시했다.
+
 ## 4. 디자인 토큰 & 타이포그래피
 
-| 토큰 | 다크(기본 · 따뜻한 밤 실내) | 라이트(전환 · 따뜻한 종이) |
+| 토큰 | 다크(따뜻한 밤 실내 · 저장값 없을 때 기본) | 라이트(전환 · 따뜻한 종이 · 시스템 라이트면 첫 진입) |
 | --- | --- | --- |
 | `--bg` | `#141821` | `#faf6f0` |
 | `--surface` | `#1e2430` | `#ffffff` |
@@ -170,7 +182,7 @@
 | `--composing` | `#60a5fa` | `#2563eb` |
 | `--ok` | `#4ade80` | `#15803d` |
 
-- **FOUC 방지**: `<head>` 인라인 스크립트가 `localStorage.jpt.settings.theme` 을 CSS 적용 전에 `html[data-theme]` 로 붙인다. 저장값이 없으면 CSS `@media (prefers-color-scheme: light) { html:not([data-theme]) { …라이트 토큰 } }` 이 시스템 설정을 따른다.
+- **FOUC 방지 · 첫 진입 기본 테마**: `<head>` 인라인 스크립트가 `localStorage.jpt.settings.theme` 을 CSS 적용 전에 `html[data-theme]` 로 붙인다. 저장값이 없으면(`theme: null`) CSS `@media (prefers-color-scheme: light) { html:not([data-theme]) { …라이트 토큰 } }` 이 시스템 설정을 따른다 — 즉 시스템이 라이트면 첫 진입이 라이트, 아니면 다크(`:root`)다. 테마 버튼으로 고른 값은 `settings.theme` 에 저장된다.
 - **폰트**: `Pretendard, "Noto Sans KR", system-ui, sans-serif` (외부 로딩 없음, 시스템 폴백). 지표 숫자는 `font-variant-numeric: tabular-nums`.
 - **오타 표시(색약 대응)**: 색(`--wrong`) + 물결 밑줄(`text-decoration: underline wavy`) + 옅은 배경(`--wrong-bg`) + 하단 2px 보더를 함께 사용.
 - **움직임 최소화**: `prefers-reduced-motion: reduce` 에서 모든 애니메이션을 즉시 완료 처리.
@@ -225,10 +237,10 @@
 - **캐릭터 배너 (003-3)** — 광고 슬롯에 테마 맞춤 배너를 표시한다.
   - 라이트 테마: `assets/banner-light-1792x448.webp` (시안 2 · 크림 톤 키캡, 주인공+방글이)
   - 다크 테마: `assets/banner-dark-mental-1792x448.webp` (시안 3 · 멘탈 방어전, 주인공+방글이)
-  - 상단 슬롯(`.top-ad`)과 결과 하단 슬롯(`#resultAd.result-ad`) 양쪽에 `.ad-banner.ad-banner-light` / `.ad-banner.ad-banner-dark` 두 `<img>` 를 두고, CSS 로 테마에 맞는 한 장만 `display: block` 한다 — `html[data-theme="light"]` 규칙과 `@media (prefers-color-scheme: light) html:not([data-theme])` 규칙을 둘 다 둬서 테마 버튼 전환과 시스템 테마 추종 모두 즉시 교체된다. `object-fit: cover; object-position: center` + `alt` 텍스트 포함, 이미지는 레포 로컬 자산(외부 CDN 0).
+  - 상단 슬롯(`.top-ad`)과 결과 하단 슬롯(`#resultAd.result-ad`) 양쪽에 `.ad-banner.ad-banner-light` / `.ad-banner.ad-banner-dark` 두 `<img>` 를 두고, CSS 로 테마에 맞는 한 장만 `display: block` 한다 — `html[data-theme="light"]` 규칙과 `@media (prefers-color-scheme: light) html:not([data-theme])` 규칙을 둘 다 둬서 테마 버튼 전환과 시스템 테마 추종 모두 즉시 교체된다. `object-fit: cover; object-position: center top` + `alt` 텍스트 포함, 이미지는 레포 로컬 자산(외부 CDN 0). 003-6: 배너 모드의 `.has-banner` 슬롯에 `aspect-ratio: 1792 / 448; min-height: 0` 을 적용해 원본 4:1 비율을 유지하므로 상단 말풍선("야근"·"마감")이 잘리지 않는다.
   - **슬롯 높이 CSS 변수**: `:root` 기본값은 실제 광고용 원래 높이(`--ad-top-h: 54px`, `--ad-top-h-pc: 90px`, `--ad-result-h: 76px`, `--ad-result-h-pc: 76px`). `html[data-ad-mode="banner"]`(index.html 기본값)일 때 `--ad-top-h: 108px`, `--ad-top-h-pc: 180px`, `--ad-result-h: 108px`, `--ad-result-h-pc: 180px` 로 커진다. 실제 광고를 연동할 때는 `<html data-ad-mode="live">`(또는 속성 제거) + 슬롯의 `.has-banner` 제거만 하면 원래 높이로 돌아간다.
 - **상단 슬롯** (`aside.top-ad`, `role="complementary" aria-label="캐릭터 배너"`, `aria-hidden` 미사용)
-  - 모바일 `min-height: var(--ad-top-h)`(배너 108px), PC(≥768px) `min-height: var(--ad-top-h-pc)`(배너 180px). 사전 예약 높이로 CLS 를 막는다.
+  - 배너 모드에서는 `.has-banner` 의 `aspect-ratio: 1792 / 448` 로 폭에 비례한 높이(모바일 360px 폭이면 약 90px, PC 960px 폭이면 약 232px)를 CSS 만으로 예약해 CLS 를 막는다. 배너 없이 광고만 넣는 경우의 변수 높이는 모바일 `var(--ad-top-h)`(108px) · PC `var(--ad-top-h-pc)`(180px) 이다.
   - 입력 영역과 `16px` 이상 간격(`.wrap` gap 16px).
 - **결과 요약 하단 슬롯** (`aside#resultAd.result-ad`) — 종료 카드 바깥 하단, `[다시 도전]` 등 버튼과 **`margin-top: 24px`** (오클릭 방지). 상단과 같은 테마 규칙·높이 변수(`--ad-result-h` / `--ad-result-h-pc`)를 쓴다(배너 108 / 180px, 광고 전환 시 76px).
 - **하단 `position: fixed` 앵커 광고 금지** (모바일 OS 키보드 충돌 방지). 토스트만 fixed 사용.
@@ -358,7 +370,7 @@ just-press-typing/
 ├── README.md
 ├── SPEC.md
 ├── index.html
-├── .github/workflows/test.yml   # push/PR 시 테스트 자동 실행
+├── ci/github-actions-test.yml   # GitHub Actions 테스트 워크플로 템플릿 (.github/workflows/test.yml 로 수동 복사 · 미적용)
 ├── assets/
 │   ├── banner-light-1792x448.webp        # 라이트 테마 캐릭터 배너 (시안 2)
 │   ├── banner-dark-mental-1792x448.webp  # 다크 테마 캐릭터 배너 (시안 3)
@@ -395,7 +407,7 @@ just-press-typing/
 
 - `tests/test_logic.py`(로직) + `tests/test_app.py`(HTML/DOM 스텁 앱)가 레포에 포함되어 로컬에서 `python3 tests/test_logic.py && python3 tests/test_app.py` 로 재현한다. 경로는 `Path(__file__).resolve().parent.parent` 로 레포 루트를 찾는다.
 - 의존성: Python 3 + `quickjs` + `lxml`.
-- `.github/workflows/test.yml`: `push` / `pull_request` 마다 위 두 테스트를 실행한다.
+- **CI 적용 상태 (003-6 기준)**: 레포에는 `ci/github-actions-test.yml` 템플릿만 있고 `.github/workflows/test.yml` 은 아직 적용되지 않았다. 자동 실행을 켜려면 `ci/github-actions-test.yml` 을 `.github/workflows/test.yml` 로 **수동 복사**해 커밋해야 한다(워크플로 파일 푸시에는 워크플로 쓰기 권한이 필요해 자동화 환경에서 직접 푸시하지 못했다). 템플릿은 `push` / `pull_request` 마다 `python tests/test_logic.py` 와 `python tests/test_app.py` 를 실행한다(ubuntu-latest · Python 3.11 · `quickjs` `lxml` 설치).
 - **실기기 IME 검증은 자동 테스트 범위 밖** — iOS Safari · 삼성 키보드 실기기 체크리스트(중복 입력·IME 꼬리·멘탈 방어전 입력/제출)는 003-3 결과 문서에 별도 기록한다.
 
 ## 15. 멀티플랫폼 로드맵 · v2 백로그
@@ -432,5 +444,7 @@ just-press-typing/
 - [x] 멘탈 방어전 업그레이드 5종 검증 — 특수 아이템(`칼퇴` 슬로우 5000ms·×0.35·배지/만료 / `연차` 전원 동시 소거·단어당 -5%p·시차 파편·콤보 가산 / `보너스` 목숨 2→3·상한 3·-15%p), 보스(HP 2~3 · 제출당 1 HP · IME 잔여음 억제 · 최후의 한 방 -12%p·보너스 점수·이중 링·파편 72+), 속마음 팝업(단어별 문구·fallback·1.2초 자동 소멸), FEVER(5콤보 발동·×3 점수·파편 2배·6초 만료·재진입), 위기 연출(목숨 1 하트비트·`.low-life`, 하단 22% `danger` 플래그·`DANGER` 태그)
 - [x] 앱 흐름 스모크 검증 — 탭 순서·아이콘·기본 탭(낱말), 초기화, 단문 덱 전체(15/15) 완주·진행 칩·마지막 완료음·결과 카드·기록 복사·결과 카드 `Enter` 다음 덱, 오타·Backspace, 건너뛰기, 낱말(집안일 10개 전부 완료→결과 카드, `Space`/`Enter` 번갈아 진행음, 잔여 공백 무해, 결과 `Enter` 다음 덱), 장문(`Space` 진행음·`preventDefault`·공백 미삽입·마지막 완료음), `알림장` 중복 없음, 커스텀 덱 추가/반려/내보내기, 테마·HUD·사운드·키보드 테마·한/영 토글, 멘탈 방어전 락온→Enter/Space 격파·클리어·게임 오버, 가상 키보드 토글
 - [x] **003-4** — `kid-nagging` 낱말 24개(요청 16단어 포함) · `kid-nagging-counter/school/vacation` 각 5문장 + 전체 15문장(요청 8문장 포함, 12~15문장) · 멘탈 방어전 역할 분리(`dad` 기본값 호환 · `kid` 40단어·보스 5·아이템 3·팝업·문구·색감, `settings.mentalRole` 저장, 자녀 `deckId: stress-defense-kid`, 진행 중 역할 전환 시 인트로 복귀) — `test_logic.py` 194 · `test_app.py` 440 전부 통과
+- [x] **003-5** — 장문 3줄 표시 + 박스 바깥 `… 외 N줄`, 멘탈 방어전 5단계(Lv.1~Lv.5) + ∞ 무한 모드(해금·단계별 gimick·단계별 기록 deckId·도달 단계/배지/다음 단계 버튼), 인증 카드 PNG 로컬 생성·공유, `test_logic.py` 216 · `test_app.py` 532 전부 통과
+- [x] **003-6** — 멘탈 방어전 인트로 축약(제목·한 줄 안내·스테이지 칩·한 줄 힌트·바로 시작)과 `? 규칙` 패널 분리, 잠긴 칩 `disabled` 속성, 역할 칩 구분점 제거, 멘탈 토스트 상단 배치, 타깃 로딩 스켈레톤, 다크 배너 4:1 비율 보정(`object-position: center top`), README·SPEC 정합성/오타 정리 · `test_logic.py` 222 · `test_app.py` 추가분 포함 전부 통과
 - [x] 모바일 반응형 — 360~390px 좁은 화면 타격 조정, `.wrap`·`body`·`.toast` `env(safe-area-inset-bottom)`
 - [ ] 실제 브라우저(Chrome/모바일 Safari) 에서의 한글 IME 조합·레이아웃 육안 확인 — 배포 후 확인 항목

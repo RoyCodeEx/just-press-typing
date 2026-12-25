@@ -900,7 +900,7 @@ ev("""
       for (var i=0;i<el._children.length;i++){ var b = findBtn(el._children[i]); if (b) return b; }
       return null;
     }
-    var btn = findBtn(overlay);
+    var btn = null; (function scan(el){ if (el.id === 'mdStartBtn') btn = el; for (var si=0; si<(el._children||[]).length; si++) scan(el._children[si]); })(overlay); if (!btn) btn = findBtn(overlay);
     globalThis.__overlayBtn = btn;
     if (btn) __fire(btn, 'click', {});
   })();
@@ -968,7 +968,7 @@ ev("""
       for (var i=0;i<el._children.length;i++){ var b = findBtn(el._children[i]); if (b) return b; }
       return null;
     }
-    var btn = findBtn(overlay);
+    var btn = null; (function scan(el){ if (el.id === 'mdStartBtn') btn = el; for (var si=0; si<(el._children||[]).length; si++) scan(el._children[si]); })(overlay); if (!btn) btn = findBtn(overlay);
     if (btn) __fire(btn, 'click', {});
   })();
 """)
@@ -1018,7 +1018,7 @@ ev("""
       for (var i=0;i<el._children.length;i++){ var b = findBtn(el._children[i]); if (b) return b; }
       return null;
     }
-    var btn = findBtn(overlay);
+    var btn = null; (function scan(el){ if (el.id === 'mdStartBtn') btn = el; for (var si=0; si<(el._children||[]).length; si++) scan(el._children[si]); })(overlay); if (!btn) btn = findBtn(overlay);
     if (btn) __fire(btn, 'click', {});
   })();
 """)
@@ -1255,7 +1255,7 @@ ev("""
       for (var i = 0; i < el._children.length; i++) { var b = findBtn(el._children[i]); if (b) return b; }
       return null;
     }
-    var btn = findBtn(overlay);
+    var btn = null; (function scan(el){ if (el.id === 'mdStartBtn') btn = el; for (var si=0; si<(el._children||[]).length; si++) scan(el._children[si]); })(overlay); if (!btn) btn = findBtn(overlay);
     if (btn) { __fire(btn, 'click', {}); return btn.textContent; }
     return null;
   };
@@ -1348,7 +1348,7 @@ ev("""
       for (var i = 0; i < el._children.length; i++) { var b = findBtn(el._children[i]); if (b) return b; }
       return null;
     }
-    var btn = findBtn(overlay);
+    var btn = null; (function scan(el){ if (el.id === 'mdStartBtn') btn = el; for (var si=0; si<(el._children||[]).length; si++) scan(el._children[si]); })(overlay); if (!btn) btn = findBtn(overlay);
     if (btn) __fire(btn, 'click', {});
     return !!btn;
   };
@@ -1958,7 +1958,7 @@ ev("""
       for (var i=0;i<el._children.length;i++){ var b = findBtn(el._children[i]); if (b) return b; }
       return null;
     }
-    var btn = findBtn(overlay);
+    var btn = null; (function scan(el){ if (el.id === 'mdStartBtn') btn = el; for (var si=0; si<(el._children||[]).length; si++) scan(el._children[si]); })(overlay); if (!btn) btn = findBtn(overlay);
     if (btn) __fire(btn, 'click', {});
   })();
 """)
@@ -2116,6 +2116,28 @@ def click_role(role):
       })();
     """ % json.dumps(role))
 
+# 003-6: 규칙 패널 텍스트를 읽는다(닫혀 있으면 열고 읽은 뒤 다시 닫는다) · 인트로 오버레이 내부 요소 검색
+ev("""
+  globalThis.__mdRulesText = function () {
+    var btn = document.getElementById('mdRulesBtn');
+    var panel = document.getElementById('mdRulesPanel');
+    var wasHidden = panel.hidden;
+    if (wasHidden) __fire(btn, 'click', {});
+    var txt = document.getElementById('mdRulesBody').textContent;
+    if (wasHidden) __fire(document.getElementById('mdRulesCloseBtn'), 'click', {});
+    return txt;
+  };
+  globalThis.__mdOverlayFind = function (pred) {
+    var overlay = document.getElementById('mdOverlay');
+    var found = null;
+    (function scan(el) {
+      if (pred(el)) found = el;
+      for (var i = 0; i < (el._children || []).length; i++) scan(el._children[i]);
+    })(overlay);
+    return found;
+  };
+""")
+
 # --- static html: role selector ---
 role_btns = tree.xpath("//*[@id='mdRoleSwitch']//button[contains(@class,'md-role-btn')]")
 check("003-4 html: role switch has [40대 가장] [자녀] buttons, default dad pressed",
@@ -2198,11 +2220,10 @@ check("003-4 mental: dad pool 31 words + chips deckId stress-defense",
       and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent")
       and "스트레스 단어 31개" in ev("document.getElementById('deckChips').textContent"),
       ev("document.getElementById('deckChips').textContent"))
-check("003-4 mental: dad intro overlay shows dad specials (칼퇴) not kid (휴강)",
+check("003-4/003-6 mental: dad intro keeps dad title; ? 규칙 panel shows dad specials (칼퇴) not kid (휴강)",
       "멘탈 방어전" in ev("document.getElementById('mdOverlay').textContent")
-      and "칼퇴" in ev("document.getElementById('mdOverlay').textContent")
-      and "휴강" not in ev("document.getElementById('mdOverlay').textContent"),
-      ev("document.getElementById('mdOverlay').textContent")[:140])
+      and "칼퇴" in ev("__mdRulesText()") and "휴강" not in ev("__mdRulesText()"),
+      ev("__mdRulesText()")[:140])
 
 # --- switch to kid role ---
 click_role("kid")
@@ -2221,12 +2242,12 @@ check("003-4 kid: pool 40 kid words + chips deckId stress-defense-kid · 🎒 �
       and "스트레스 단어 40개" in ev("document.getElementById('deckChips').textContent")
       and "자녀" in ev("document.getElementById('deckChips').textContent"),
       ev("document.getElementById('deckChips').textContent"))
-check("003-4 kid: intro overlay shows kid title/desc (휴강·용돈인상) not dad (칼퇴)",
+check("003-4/003-6 kid: overlay title 멘탈 방어전 · 자녀; ? 규칙 panel shows kid specials (휴강·용돈인상) not dad (칼퇴)",
       "멘탈 방어전 · 자녀" in ev("document.getElementById('mdOverlay').textContent")
-      and "휴강" in ev("document.getElementById('mdOverlay').textContent")
-      and "용돈인상" in ev("document.getElementById('mdOverlay').textContent")
-      and "칼퇴" not in ev("document.getElementById('mdOverlay').textContent"),
-      ev("document.getElementById('mdOverlay').textContent")[:160])
+      and "휴강" in ev("__mdRulesText()")
+      and "용돈인상" in ev("__mdRulesText()")
+      and "칼퇴" not in ev("__mdRulesText()"),
+      ev("__mdRulesText()")[:160])
 
 # --- kid game: falling words from kid pool, kid quip, kid special (휴강), kid boss (시험기간) ---
 ev("Math.random = function(){ return 0; };")
@@ -2282,10 +2303,11 @@ check("003-4 kid game: 8-kill cadence spawns kid boss 시험기간 (HP 2)",
 # --- role switch while running: stops kid run, back to dad intro ---
 click_role("dad")
 ev("__flushTimers()")
-check("003-4 switch: dad role stops kid run, returns to dad intro, saves dad again",
+check("003-4/003-6 switch: dad role stops kid run, returns to dad intro, saves dad again",
       ev("app.mentalRole") == "dad" and ev("app.mental.isRunning()") is False
       and ev("document.getElementById('mdOverlay').hidden") is False
-      and "칼퇴" in ev("document.getElementById('mdOverlay').textContent")
+      and "멘탈 방어전" in ev("document.getElementById('mdOverlay').textContent")
+      and "칼퇴" in ev("__mdRulesText()") and "휴강" not in ev("__mdRulesText()")
       and ev("document.getElementById('mentalPanel').getAttribute('data-md-role')") == "dad"
       and ev("loadSettings().mentalRole") == "dad"
       and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent"),
@@ -2316,9 +2338,10 @@ check("003-4 kid game over: record saved with deckId stress-defense-kid + score"
 # --- back to dad: pool/intro/chips restored ---
 click_role("dad")
 ev("__flushTimers()")
-check("003-4 dad restored: pool 31, dad intro (칼퇴), chips stress-defense, settings dad",
+check("003-4/003-6 dad restored: pool 31, dad intro title + ? 규칙 (칼퇴), chips stress-defense, settings dad",
       ev("app.mentalRole") == "dad" and ev("stressPool().length") == len(DAD_POOL4)
-      and "칼퇴" in ev("document.getElementById('mdOverlay').textContent")
+      and "멘탈 방어전" in ev("document.getElementById('mdOverlay').textContent")
+      and "칼퇴" in ev("__mdRulesText()")
       and "deckId: stress-defense" in ev("document.getElementById('deckChips').textContent")
       and ev("loadSettings().mentalRole") == "dad")
 ev("Math.random = globalThis.__origRandom;")
@@ -2415,8 +2438,9 @@ ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv1', kid: 'lv1' 
 click_mode("mental")
 ev("__flushTimers()")
 ob = json.loads(ev("JSON.stringify(__mdOverlayButtons().map(function(b){return {id:b.id, text:b.textContent, cls:b.className};}))"))
-check("003-5 intro: first overlay button is start (mdStartBtn) → old flow still starts Lv.1",
-      len(ob) > 0 and ob[0]["id"] == "mdStartBtn" and "Lv.1 워밍업 시작하기" in ob[0]["text"], json.dumps(ob[:2], ensure_ascii=False))
+check("003-5/003-6 intro: start button (mdStartBtn) is last overlay button after stage chips",
+      len(ob) > 0 and ob[-1]["id"] == "mdStartBtn" and "Lv.1 워밍업 시작하기" in ob[-1]["text"]
+      and all(b["cls"] == "pill-btn md-stage-btn" for b in ob[:-1]), json.dumps(ob[:2], ensure_ascii=False))
 stb = json.loads(ev("JSON.stringify(__mdStageBtns().map(function(b){return {stage:b.dataset.stage, text:b.textContent, pressed:b.getAttribute('aria-pressed'), unlocked:b.getAttribute('data-unlocked'), disabled:b.getAttribute('aria-disabled')};}))"))
 check("003-5 intro: 6 stage buttons lv1..lv5,endless with labels",
       [b["stage"] for b in stb] == ["lv1", "lv2", "lv3", "lv4", "lv5", "endless"]
@@ -2427,8 +2451,10 @@ check("003-5 intro: only Lv.1 unlocked+pressed; Lv.2~∞ show 🔒 and aria-disa
       stb[0]["unlocked"] == "true" and stb[0]["pressed"] == "true" and "🔒" not in stb[0]["text"]
       and all(b["unlocked"] == "false" and b["disabled"] == "true" and "🔒" in b["text"] and b["pressed"] == "false" for b in stb[1:]),
       json.dumps(stb[1:3], ensure_ascii=False))
-check("003-5 intro: overlay mentions 5단계 + 무한 모드 and keeps role intro (칼퇴) for dad",
-      "5단계 + 무한 모드" in ev("document.getElementById('mdOverlay').textContent") and "칼퇴" in ev("document.getElementById('mdOverlay').textContent"))
+check("003-5/003-6 intro: compact lead text + 5단계 + 무한 모드 and role rules (칼퇴) live in ? 규칙 panel",
+      "단계를 골라 바로 시작하세요" in ev("document.getElementById('mdOverlay').textContent")
+      and "칼퇴" not in ev("document.getElementById('mdOverlay').textContent")
+      and "5단계 + 무한 모드" in ev("__mdRulesText()") and "칼퇴" in ev("__mdRulesText()"))
 # locked stage click does nothing but toast
 ev("(function(){ var b = __mdStageBtns()[2]; __clickEl(b); })()")
 check("003-5 intro: clicking locked Lv.3 keeps selection lv1 + shows lock toast",
@@ -3096,6 +3122,155 @@ check("003-5 CSS: cert-row + cert-nick-input + cert-save-btn styles present",
       ".cert-row" in css and ".cert-nick-input" in css and ".cert-save-btn" in css)
 click_mode("word")
 ev("__flushTimers()")
+
+# ================= 003-6: 멘탈 방어전 인트로 축약 · ? 규칙 · UI 버그 마감 · 배너/문서 =================
+html6 = (ROOT / "index.html").read_text(encoding="utf-8")
+tree6 = LH.fromstring(html6)
+css6 = (ROOT / "css" / "styles.css").read_text(encoding="utf-8")
+
+tgt6 = tree6.xpath("//*[@id='typingTarget']")
+check("003-6 html: typingTarget starts with loading placeholder + aria-busy=true",
+      len(tgt6) == 1 and tgt6[0].get("aria-busy") == "true"
+      and len(tgt6[0].xpath(".//*[contains(@class,'target-loading')]")) == 1
+      and "불러오는 중" in tgt6[0].text_content(), tgt6[0].text_content() if tgt6 else "missing")
+rbtn6 = tree6.xpath("//*[@id='mdRulesBtn']")
+check("003-6 html: ? 규칙 button sits in mental header (role-bar) with aria-expanded/controls",
+      len(rbtn6) == 1 and "? 규칙" in rbtn6[0].text_content()
+      and rbtn6[0].get("aria-expanded") == "false" and rbtn6[0].get("aria-controls") == "mdRulesPanel"
+      and len(tree6.xpath("//*[contains(@class,'md-role-bar')]//*[@id='mdRulesBtn']")) == 1
+      and len(rbtn6[0].xpath("ancestor::*[contains(@class,'md-role-right')]")) == 1,
+      str([rbtn6[0].get("aria-expanded") if rbtn6 else None]))
+rpan6 = tree6.xpath("//*[@id='mdRulesPanel']")
+check("003-6 html: rules panel hidden by default (dialog · aria-labelledby · close · body)",
+      len(rpan6) == 1 and rpan6[0].get("hidden") is not None and rpan6[0].get("role") == "dialog"
+      and rpan6[0].get("aria-labelledby") == "mdRulesTitle"
+      and len(tree6.xpath("//*[@id='mdRulesPanel']//*[@id='mdRulesCloseBtn']")) == 1
+      and len(tree6.xpath("//*[@id='mdRulesPanel']//*[@id='mdRulesBody']")) == 1
+      and len(tree6.xpath("//*[@id='mdCanvasWrap']//*[@id='mdRulesPanel']")) == 1)
+
+# --- intro compact layout ---
+ev("localStorage.removeItem('jpt.records');")
+ev("app.settings = Storage.saveSettings({ mentalRole: 'dad', mentalStage: { dad: 'lv1', kid: 'lv1' }, mentalUnlocked: { dad: 1, kid: 1 } });")
+click_mode("mental")
+ev("__flushTimers()")
+intro6 = ev("document.getElementById('mdOverlay').textContent")
+check("003-6 intro: compact — title + one-line lead + stage chips + hint + start only (detailed rules removed)",
+      "멘탈 방어전" in intro6 and "단계를 골라 바로 시작하세요" in intro6 and "기본 속도로 몸풀기" in intro6
+      and all(x not in intro6 for x in ["FEVER", "DANGER", "보스 단어", "가림 기믹", "5단계 + 무한 모드", "특수 아이템"]), intro6)
+order6 = json.loads(ev("""JSON.stringify((function(){ var card = __mdOverlayFind(function(el){ return (el.className||'').indexOf('md-overlay-card') !== -1; }); return card ? card._children.map(function(c){ return c.id || c.className; }) : []; })())"""))
+check("003-6 intro: DOM order is title → lead → stage chips → hint → start (matches visual order)",
+      len(order6) == 5 and "md-title" in order6[0] and "md-lead" in order6[1]
+      and "md-stage-row" in order6[2] and ("md-stage-hint" in order6[3] or order6[3] == "mdStageHint") and "md-start-row" in order6[4], json.dumps(order6, ensure_ascii=False))
+hint6 = json.loads(ev("""JSON.stringify((function(){ var h = __mdOverlayFind(function(el){ return el.id === 'mdStageHint'; }); return h ? { text: h.textContent, live: h.getAttribute('aria-live'), stage: h.dataset.stage } : null; })())"""))
+check("003-6 intro: stage hint shows Lv.1 one-line hint (aria-live polite + data-stage)",
+      hint6 is not None and hint6["text"] == "Lv.1 · 기본 속도로 몸풀기" and hint6["live"] == "polite" and hint6["stage"] == "lv1", json.dumps(hint6, ensure_ascii=False))
+stb6 = json.loads(ev("""JSON.stringify(__mdStageBtns().map(function(b){ return { stage: b.dataset.stage, disabled: b.disabled === true, disAttr: b.getAttribute('disabled'), aria: b.getAttribute('aria-disabled'), unlocked: b.getAttribute('data-unlocked') }; }))"""))
+check("003-6 intro: locked chips (Lv.2~∞) carry real disabled property + disabled attribute; Lv.1 not disabled",
+      len(stb6) == 6 and stb6[0]["disabled"] is False and stb6[0]["disAttr"] is None
+      and all(b["disabled"] is True and b["disAttr"] is not None and b["aria"] == "true" and b["unlocked"] == "false" for b in stb6[1:]),
+      json.dumps(stb6[1:3], ensure_ascii=False))
+check("003-6 intro: start button is mdStartBtn at the end and says Lv.1 워밍업 시작하기",
+      ev("document.getElementById('mdOverlay').textContent").endswith("Lv.1 워밍업 시작하기"))
+
+# locked click → toast at top (toast-top)
+ev("(function(){ var b = __mdStageBtns()[2]; __fire(b, 'click', {}); })()")
+check("003-6 toast: locked stage toast uses top placement (toast-top) so start button is not covered",
+      ev("app.settings.mentalStage.dad") == "lv1" and "🔒" in ev("document.getElementById('toast').textContent")
+      and ev("document.getElementById('toast').classList.contains('toast-top')"), ev("document.getElementById('toast').textContent"))
+
+# --- role chip dot removed + kid switch toast top ---
+ev("document.getElementById('deckChips').textContent = '';")
+click_role("kid")
+ev("__flushTimers()")
+chips_k6 = ev("document.getElementById('deckChips').textContent")
+check("003-6 chips: role chip has no leading middle dot · 🎒 자녀 removed (just 🎒 자녀)",
+      "🎒 자녀" in chips_k6 and "· 🎒" not in chips_k6, chips_k6)
+check("003-6 toast: role switch to kid toast uses toast-top placement",
+      "자녀 모드로 바뀌었어요" in ev("document.getElementById('toast').textContent")
+      and ev("document.getElementById('toast').classList.contains('toast-top')"), ev("document.getElementById('toast').textContent"))
+click_role("dad")
+ev("__flushTimers()")
+chips_d6 = ev("document.getElementById('deckChips').textContent")
+check("003-6 chips: dad role chip has no leading middle dot · 👨 40대 가장 removed",
+      "👨 40대 가장" in chips_d6 and "· 👨" not in chips_d6, chips_d6)
+
+# --- ? 규칙 panel ---
+ev("__click('mdRulesBtn')")
+rules_d6 = ev("document.getElementById('mdRulesBody').textContent")
+check("003-6 rules: ? 규칙 opens panel (hidden false, aria-expanded true) with detailed rules",
+      ev("document.getElementById('mdRulesPanel').hidden") is False
+      and ev("document.getElementById('mdRulesBtn').getAttribute('aria-expanded')") == "true"
+      and all(x in rules_d6 for x in ["FEVER TIME", "특수 아이템", "보스 단어", "좋은 단어 함정", "가림 기믹", "페이크 가속", "5단계 + 무한 모드", "DANGER", "스테이지 한 줄 요약"]),
+      rules_d6[:160])
+check("003-6 rules: dad content lists 칼퇴·연차·보너스 and not kid 휴강",
+      all(x in rules_d6 for x in ["칼퇴", "연차", "보너스"]) and "휴강" not in rules_d6)
+click_role("kid")
+ev("__flushTimers()")
+rules_k6 = ev("document.getElementById('mdRulesBody').textContent")
+check("003-6 rules: open panel re-renders for kid role (휴강·자유시간·용돈인상, not 칼퇴)",
+      all(x in rules_k6 for x in ["휴강", "자유시간", "용돈인상"]) and "칼퇴" not in rules_k6, rules_k6[:160])
+click_role("dad")
+ev("__flushTimers()")
+ev("__click('mdRulesCloseBtn')")
+check("003-6 rules: close button hides panel + aria-expanded false",
+      ev("document.getElementById('mdRulesPanel').hidden") is True
+      and ev("document.getElementById('mdRulesBtn').getAttribute('aria-expanded')") == "false")
+ev("__click('mdRulesBtn')")
+ev("(function(){ var hs = __winHandlers.keydown || []; for (var i=0;i<hs.length;i++) hs[i]({ key: 'Escape', code: 'Escape', preventDefault: function(){}, ctrlKey: false, metaKey: false, altKey: false, target: document.body }); })()")
+check("003-6 rules: Esc closes the open rules panel", ev("document.getElementById('mdRulesPanel').hidden") is True)
+
+# --- stage selection changes one-line hint ---
+ev("app.settings = Storage.saveSettings({ mentalStage: { dad: 'lv3', kid: 'lv1' }, mentalUnlocked: { dad: 3, kid: 1 } });")
+click_mode("short")
+ev("__flushTimers()")
+click_mode("mental")
+ev("__flushTimers()")
+h6_lv3 = ev("(function(){ var h = __mdOverlayFind(function(el){ return el.id === 'mdStageHint'; }); return h ? h.textContent : ''; })()")
+stb6b = json.loads(ev("""JSON.stringify(__mdStageBtns().map(function(b){ return { stage: b.dataset.stage, disabled: b.disabled === true, pressed: b.getAttribute('aria-pressed') }; }))"""))
+check("003-6 intro select: selected Lv.3 shows hint 'Lv.3 · 일부 글자가 가려져요' + start Lv.3 가려짐 시작하기",
+      h6_lv3 == "Lv.3 · 일부 글자가 가려져요" and "Lv.3 가려짐 시작하기" in ev("document.getElementById('mdOverlay').textContent")
+      and stb6b[2]["pressed"] == "true" and stb6b[2]["disabled"] is False
+      and all(b["disabled"] is True and b["pressed"] == "false" for b in stb6b[3:]), json.dumps([h6_lv3, stb6b], ensure_ascii=False)[:240])
+ev("(function(){ var b = __mdStageBtns()[1]; __fire(b, 'click', {}); })()")
+h6_lv2 = ev("(function(){ var h = __mdOverlayFind(function(el){ return el.id === 'mdStageHint'; }); return h ? h.textContent : ''; })()")
+check("003-6 intro select: clicking unlocked Lv.2 saves selection and swaps hint to Lv.2 one-liner",
+      ev("app.settings.mentalStage.dad") == "lv2" and h6_lv2 == "Lv.2 · 빨라지고 단어가 좌우로 흔들려요"
+      and "Lv.2 가속 시작하기" in ev("document.getElementById('mdOverlay').textContent"), h6_lv2)
+
+# --- loading skeleton cleared after first render ---
+click_mode("word")
+ev("__flushTimers()")
+check("003-6 loading: first render clears typingTarget aria-busy (skeleton replaced by word target)",
+      ev("document.getElementById('typingTarget').getAttribute('aria-busy')") is None
+      and len(ev("document.getElementById('typingTarget').textContent")) > 0)
+
+# --- CSS: compact intro / rules panel / toast-top / banner ---
+check("003-6 css: compact intro + hint + rules panel + rules btn + disabled chip + loading skeleton",
+      all(x in css6 for x in [".md-overlay-card.is-intro", ".md-stage-hint", ".md-rules-panel", ".md-rules-btn",
+                              ".md-stage-btn:disabled", ".target-loading", ".md-role-right"]))
+check("003-6 css: toast-top positions toast at top (bottom auto) with safe-area inset",
+      ".toast.toast-top {" in css6 and "bottom: auto;" in css6
+      and "top: calc(12px + env(safe-area-inset-top));" in css6
+      and ".toast.toast-top.show" in css6)
+check("003-6 css: dark banner crop fix — object-position center top + 4:1 aspect ratio in banner mode",
+      "object-fit: cover;" in css6 and "object-position: center top;" in css6
+      and 'html[data-ad-mode="banner"] .ad-slot.has-banner' in css6 and "aspect-ratio: 1792 / 448;" in css6)
+
+# --- docs consistency ---
+readme6 = (ROOT / "README.md").read_text(encoding="utf-8")
+spec6 = (ROOT / "SPEC.md").read_text(encoding="utf-8")
+check("003-6 docs: README typos fixed (캐럿가 · 앨버 글로우 · 잇닫는 absent)",
+      all(t not in readme6 for t in ["캐럿가", "앨버", "잇닫는"]))
+check("003-6 docs: README theme default matches code (prefers-color-scheme, not '다크 기본')",
+      "prefers-color-scheme" in readme6 and "다크 기본" not in readme6)
+check("003-6 docs: README CI synced to template-only state + manual copy instruction",
+      "ci/github-actions-test.yml" in readme6 and ".github/workflows/test.yml" in readme6 and "수동 복사" in readme6
+      and "{push}" not in readme6)
+spec_top6 = spec6.splitlines()[2] if len(spec6.splitlines()) > 2 else ""
+check("003-6 docs: SPEC top 정리일 line includes 003-5 and 003-6",
+      "003-5 반영" in spec_top6 and "003-6 반영" in spec_top6, spec_top6[:120])
+check("003-6 docs: SPEC has 3-8 section + CI actual state (template only · manual copy · 미적용)",
+      "### 3-8" in spec6 and "ci/github-actions-test.yml" in spec6 and "미적용" in spec6 and "수동 복사" in spec6)
 
 fails = [r for r in results if not r[1]]
 print("\nTOTAL", len(results), "PASS", len(results) - len(fails), "FAIL", len(fails))

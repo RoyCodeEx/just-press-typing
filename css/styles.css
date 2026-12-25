@@ -428,7 +428,14 @@ html[data-ad-mode="banner"] {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  /* 003-6: 상단 말풍선(야근·마감)이 잘리지 않도록 위쪽 기준 정렬 */
+  object-position: center top;
+}
+/* 003-6: 배너 모드에서는 1792×448(4:1) 원본 비율을 그대로 지켜 
+   어떤 폭에서도 위아래 크롭이 생기지 않게 한다(세로 잘림 방지). */
+html[data-ad-mode="banner"] .ad-slot.has-banner {
+  aspect-ratio: 1792 / 448;
+  min-height: 0;
 }
 .ad-slot.has-banner .ad-banner-dark { display: block; }
 html[data-theme="light"] .ad-slot.has-banner .ad-banner-dark { display: none; }
@@ -436,6 +443,20 @@ html[data-theme="light"] .ad-slot.has-banner .ad-banner-light { display: block; 
 @media (prefers-color-scheme: light) {
   html:not([data-theme]) .ad-slot.has-banner .ad-banner-dark { display: none; }
   html:not([data-theme]) .ad-slot.has-banner .ad-banner-light { display: block; }
+}
+
+/* 003-6: 로딩 전 빈 타깃 박스 스켈레톤 */
+.target-loading {
+  display: inline-block;
+  color: var(--muted);
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  animation: targetLoadingPulse 1.1s ease-in-out infinite;
+}
+@keyframes targetLoadingPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
 }
 
 /* ---------- Mode tabs ---------- */
@@ -783,6 +804,26 @@ html[data-theme="light"] .poem-more { color: var(--muted); }
   justify-content: space-between;
   gap: 8px;
 }
+.md-role-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* 003-6: 상세 규칙 도움말 버튼 (역할 배지 옆 작은 ? 규칙) */
+.md-rules-btn {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  min-height: 30px;
+  line-height: 1.1;
+}
+.md-rules-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
 .md-role-switch {
   display: flex;
   align-items: center;
@@ -1066,26 +1107,47 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
   flex-direction: column;
   gap: 10px;
 }
+/* 003-6: 인트로 카드는 제목+한 줄 안내+스테이지 칩+한 줄 힌트+시작 버튼만 — 작은 캔버스에서도 스크롤 없이 한 화면 */
+.md-overlay-card.is-intro {
+  padding: 12px;
+  gap: 8px;
+}
+.md-overlay-card.is-intro .md-title { font-size: 18px; }
 .md-title { font-size: 20px; font-weight: 900; margin: 0; letter-spacing: -0.02em; }
 .md-title.big { font-size: 26px; color: var(--accent); }
 .md-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.md-lead { font-size: 12.5px; line-height: 1.45; color: var(--fg); font-weight: 600; word-break: keep-all; }
 .md-overlay-card .action-btn { flex: 1 1 140px; }
 
-/* 003-5: 멘탈 방어전 스테이지 선택 (인트로 오버레이) — 시작 버튼을 먼저 보여 주고 그 아래에 스테이지 칩 */
+/* 003-6: 멘탈 방어전 인트로 스테이지 선택 — 칩(2) → 한 줄 요약 힌트(3) → 바로 시작 버튼(4) 순서 */
 .md-stage-row {
-  order: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
 }
-.md-start-row { order: 2; }
-.md-overlay-card > .md-title, .md-overlay-card > .md-desc { order: 0; }
-.md-stage-btn {
+.md-stage-hint {
+  margin: 0;
+  min-height: 1.35em;
   font-size: 12px;
   font-weight: 700;
-  padding: 6px 10px;
+  color: var(--accent);
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.md-start-row { order: 4; }
+.md-stage-hint { order: 3; }
+.md-stage-row { order: 2; }
+.md-overlay-card > .md-title { order: 0; }
+.md-overlay-card > .md-lead { order: 1; }
+.md-overlay-card.is-intro .md-start-row .action-btn { min-height: 38px; padding: 8px 14px; }
+.md-stage-btn {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 8px;
+  min-height: 28px;
+  line-height: 1.1;
 }
 .md-stage-btn[aria-pressed="true"] {
   border-color: var(--accent);
@@ -1093,10 +1155,47 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
   background: var(--accent-soft);
   font-weight: 800;
 }
-.md-stage-btn[data-unlocked="false"] {
+.md-stage-btn[data-unlocked="false"],
+.md-stage-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* 003-6: ? 규칙 도움말 패널 (캔버스 위 스크롤 패널) */
+.md-rules-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  text-align: left;
+  background: rgba(10, 14, 22, 0.94);
+  backdrop-filter: blur(2px);
+}
+html[data-theme="light"] .md-rules-panel { background: rgba(250, 246, 240, 0.97); }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .md-rules-panel { background: rgba(250, 246, 240, 0.97); }
+}
+.md-rules-head {
+  position: sticky;
+  top: -12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 8px;
+  background: inherit;
+  border-bottom: 1px solid var(--border);
+}
+.md-rules-title { margin: 0; font-size: 15px; font-weight: 900; color: var(--fg); }
+.md-rules-close { font-size: 12px; font-weight: 800; padding: 4px 10px; min-height: 30px; }
+.md-rules-body { display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.55; color: var(--fg); }
+.md-rules-sec { margin: 6px 0 0; font-size: 12px; font-weight: 800; color: var(--accent); }
+.md-rules-list { margin: 0; padding-left: 16px; }
+.md-rules-list li { margin: 2px 0; word-break: keep-all; }
 
 /* 캔버스 하단 가장자리에 붙은 컴팩트 한 줄 입력 리드아웃 (별도 입력창 상자 없음) */
 .md-readout {
@@ -1686,6 +1785,13 @@ html[data-theme="light"] .modal-backdrop { background: rgba(31, 36, 48, 0.45); }
   text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* 003-6: 상단 중앙 토스트 (멘탈 방어전 인트로의 시작 버튼을 가리지 않도록) */
+.toast.toast-top {
+  top: calc(12px + env(safe-area-inset-top));
+  bottom: auto;
+  transform: translate(-50%, -16px);
+}
+.toast.toast-top.show { transform: translate(-50%, 0); }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 640px) {

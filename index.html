@@ -178,7 +178,8 @@
 
       <!-- 타이핑 모드 (단문 / 낱말 / 장문) — 표시와 입력이 하나로 합쳐진 인라인 타자 영역 -->
       <div class="typing-panel" id="typingPanel">
-        <div class="typing-target" id="typingTarget" aria-label="연습 문장"></div>
+        <!-- 003-6: words.json 로딩 전에 타깃 박스가 비어 보이지 않도록 로딩 문구 표시 (첫 렌더에서 지워진다) -->
+        <div class="typing-target" id="typingTarget" aria-label="연습 문장" aria-busy="true"><span class="target-loading" aria-hidden="true">문장을 불러오는 중…</span></div>
         <div class="poem-box" id="poemBox" hidden></div>
         <!-- 003-5: 본문 박스 바깥쪽 남은 줄 안내 (박스 안은 타이핑할 3줄만) -->
         <div class="poem-more" id="poemMore" hidden></div>
@@ -205,7 +206,11 @@
             <button class="pill-btn md-role-btn" type="button" data-role="dad" aria-pressed="true" aria-label="40대 가장 모드">👨 40대 가장</button>
             <button class="pill-btn md-role-btn" type="button" data-role="kid" aria-pressed="false" aria-label="자녀 모드">🎒 자녀</button>
           </div>
-          <div class="md-role-badge" id="mdRoleBadge" aria-live="polite">👨 40대 가장 모드</div>
+          <div class="md-role-right">
+            <div class="md-role-badge" id="mdRoleBadge" aria-live="polite">👨 40대 가장 모드</div>
+            <!-- 003-6: 상세 규칙은 인트로에서 분리해 우측 상단 ? 규칙 버튼으로 연다 -->
+            <button class="pill-btn md-rules-btn" id="mdRulesBtn" type="button" aria-expanded="false" aria-controls="mdRulesPanel" aria-label="멘탈 방어전 규칙 보기">? 규칙</button>
+          </div>
         </div>
         <p class="md-role-status" id="mdRoleStatus" role="status" aria-live="polite">오늘도 버틴다, 40대 가장!</p>
 
@@ -236,6 +241,14 @@
           <!-- 칼퇴 슬로우 카운트다운 배지 -->
           <div class="md-slow-badge" id="mdSlowBadge" hidden>❄ 칼퇴 슬로우 5.0s</div>
           <div class="md-overlay" id="mdOverlay" hidden></div>
+          <!-- 003-6: ? 규칙 도움말 패널 (캔버스 위를 덮는 스크롤 패널 · 열 때 역할별 규칙을 채운다) -->
+          <div class="md-rules-panel" id="mdRulesPanel" role="dialog" aria-modal="false" aria-labelledby="mdRulesTitle" hidden>
+            <div class="md-rules-head">
+              <h3 class="md-rules-title" id="mdRulesTitle">🛡️ 멘탈 방어전 규칙</h3>
+              <button class="pill-btn md-rules-close" id="mdRulesCloseBtn" type="button" aria-label="규칙 닫기">✕ 닫기</button>
+            </div>
+            <div class="md-rules-body" id="mdRulesBody"></div>
+          </div>
           <!-- 캔버스 하단 가장자리에 붙은 컴팩트 한 줄 입력 리드아웃 (별도 입력창 상자 없음) -->
           <div class="md-readout" id="mdReadout">
             <div class="input-mirror md-mirror" id="mdMirror" aria-hidden="true"><span class="placeholder">단어를 따라 치고 Enter / Space로 펑! 💥</span></div>

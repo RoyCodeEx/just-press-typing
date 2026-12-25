@@ -7,7 +7,7 @@ import * as Sound from "./sound.js";
 import { TypingEngine } from "./engine.js";
 import { createKeyboard, createVirtualComposer, isCoarsePointer, englishCharForCode } from "./keyboard.js";
 import { createHud } from "./hud.js";
-import { createMentalDefense, MENTAL_STAGES, getMentalStage } from "./mentalDefense.js";
+import { createMentalDefense, MENTAL_STAGES, getMentalStage, getMentalStageHint } from "./mentalDefense.js";
 import * as CertCard from "./certCard.js";
 
 const $ = function (id) { return document.getElementById(id); };
@@ -41,6 +41,10 @@ const mdMirror = $("mdMirror");
 const mdCanvas = $("mentalCanvas");
 const mdCanvasWrap = $("mdCanvasWrap");
 const mdOverlay = $("mdOverlay");
+const mdRulesBtn = $("mdRulesBtn");
+const mdRulesPanel = $("mdRulesPanel");
+const mdRulesCloseBtn = $("mdRulesCloseBtn");
+const mdRulesBody = $("mdRulesBody");
 const resultCard = $("resultCard");
 const resultTitle = $("resultTitle");
 const resultSub = $("resultSub");
@@ -123,9 +127,12 @@ function isModalOpen() {
   return customModal && !customModal.hidden;
 }
 
-function toast(message) {
+function toast(message, opts) {
   if (!toastEl) return;
   toastEl.textContent = message;
+  // 003-6: 멘탈 방어전 인트로처럼 화면 아래쪽에 시작 버튼이 있는 경우 상단 중앙으로 올린다
+  const top = !!(opts && opts.placement === "top");
+  if (toastEl.classList) toastEl.classList.toggle("toast-top", top);
   toastEl.classList.add("show");
   globalThis.clearTimeout(toastTimer);
   toastTimer = globalThis.setTimeout(function () {
@@ -405,6 +412,8 @@ function makeCaret() {
 
 function renderCharsInto(container, target, committed, composing, status) {
   container.textContent = "";
+  // 003-6: 초기 로딩 스켈레톤(aria-busy)은 첫 렌더로 교체되면서 해제
+  if (container.removeAttribute) container.removeAttribute("aria-busy");
   const comp = composing || "";
   const caretPos = Math.min(target.length, committed.length + comp.length);
   for (let i = 0; i < target.length; i++) {
@@ -467,11 +476,11 @@ function updateChips(snap) {
     const role = normalizeMentalRole(app.mentalRole);
     const sid = currentMentalStageId(role);
     const stage = getMentalStage(sid);
-    const roleTag = role === "kid" ? " · 🎒 자녀" : " · 👨 40대 가장";
+    const roleTag = role === "kid" ? "🎒 자녀" : "👨 40대 가장";
     deckChips.appendChild(makeChip("deckId: " + Storage.mentalDeckId(role, sid) + " · 🛡️ 멘탈 방어전", "amber"));
     deckChips.appendChild(makeChip("스트레스 단어 " + stressPool().length + "개"));
     deckChips.appendChild(makeChip("단계: " + stage.label));
-    deckChips.appendChild(makeChip(roleTag.trim(), "", "현재 멘탈 방어전 역할"));
+    deckChips.appendChild(makeChip(roleTag, "", "현재 멘탈 방어전 역할"));
     return;
   }
   if (!app.current) return;
@@ -987,6 +996,7 @@ function switchMode(mode) {
   typingPanel.hidden = mode === "mental";
   typingPanel.classList.remove("is-ready");
   mentalPanel.hidden = mode !== "mental";
+  if (mode !== "mental") setMentalRulesOpen(false);
   typingHint.classList.remove("ready", "warn");
   typingTarget.classList.remove("done-target");
   poemBox.classList.remove("done-target");
@@ -1008,6 +1018,8 @@ function switchMode(mode) {
 
 /* ---------------- 멘탈 방어전 ---------------- */
 
+const DEFAULT_MENTAL_INTRO_LEAD =
+  "스트레스 단어를 따라 치고 Enter/Space로 펑! — 단계를 골라 바로 시작하세요.";
 const DEFAULT_MENTAL_INTRO_DESC =
   "위에서 떨어지는 스트레스 단어를 그대로 따라 치면 앰버·골드 조준선이 번쩍! " +
   "그때 Enter 또는 Space 를 누르면 펑! 하고 터져요. " +
@@ -1015,6 +1027,123 @@ const DEFAULT_MENTAL_INTRO_DESC =
   "5콤보를 이어 가면 6초간 ×3 점수의 🔥 FEVER TIME! " +
   "가끔 반짝이는 특수 아이템(❄ 칼퇴 = 슬로우, 💥 연차 = 전체 소거, 💚 보너스 = 목숨+1·스트레스-15%p)과 " +
   "HP 2~3의 보스 단어가 내려오고, 바닥에 가까워진 단어는 DANGER 로 흔들려요. 목숨 1개가 되면 화면이 붉게 맥동합니다.";
+
+/** 특수 아이템 한 줄 설명 (003-6 ? 규칙 패널) */
+function mentalSpecialDesc(sp) {
+  const icon = sp.icon ? sp.icon + " " : "";
+  if (sp.type === "slow") {
+    const pct = Math.round((typeof sp.speedFactor === "number" ? sp.speedFactor : 0.35) * 100);
+    const sec = Math.round((typeof sp.durationMs === "number" ? sp.durationMs : 5000) / 100) / 10;
+    return icon + sp.word + " — 모든 단어를 " + pct + "% 속도로 " + sec + "초간 슬로우";
+  }
+  if (sp.type === "nuke") {
+    return icon + sp.word + " — 화면의 모든 스트레스 단어를 동시에 소거 (단어당 스트레스 -" + (sp.stressPerWord || 5) + "%p)";
+  }
+  if (sp.type === "heal") {
+    return icon + sp.word + " — 목숨 +" + (sp.heal || 1) + " (최대 3) · 스트레스 -" + (sp.stressDrop || 15) + "%p";
+  }
+  return icon + (sp.label || sp.word);
+}
+
+/** 003-6: 인트로에서 분리한 상세 규칙을 ? 규칙 패널에 역할별로 채운다 */
+function renderMentalRules() {
+  if (!mdRulesBody) return;
+  mdRulesBody.textContent = "";
+  const role = normalizeMentalRole(app.mentalRole);
+  const cfg = mentalRoleConfig(role) || {};
+  const roleName = role === "kid" ? "자녀" : "40대 가장";
+  const sections = [];
+
+  sections.push({
+    title: "기본 규칙 (" + roleName + ")",
+    items: [cfg.introDesc || DEFAULT_MENTAL_INTRO_DESC]
+  });
+
+  const fever = cfg.fever || {};
+  const fThreshold = fever.threshold || 5;
+  const fSec = Math.round((fever.durationMs || 6000) / 100) / 10;
+  const fMax = Math.round((fever.maxMs || 10000) / 100) / 10;
+  const fMul = fever.multiplier || 3;
+  const fExt = Math.round((fever.extendMs || 1500) / 100) / 10;
+  sections.push({
+    title: "🔥 FEVER TIME",
+    items: [
+      fThreshold + "콤보를 이어 가면 " + fSec + "초간 점수 ×" + fMul + " (격파할 때마다 +" + fExt +
+      "초, 최대 " + fMax + "초). 실패·놓침으로 콤보가 끊기면 종료돼요."
+    ]
+  });
+
+  const specials = cfg.specials || [];
+  const specialItems = specials.map(mentalSpecialDesc);
+  specialItems.push("일반 격파 4번마다 다음 생성이 특수 아이템으로 바뀌고 화면에 하나만 나와요. 놓쳐도 벌점은 없어요.");
+  sections.push({ title: "✨ 특수 아이템", items: specialItems });
+
+  const bosses = cfg.bosses || [];
+  if (bosses.length) {
+    sections.push({
+      title: "👑 보스 단어",
+      items: [
+        bosses.join(" · "),
+        "HP 2~3 — 한 번 맞출 때마다 HP 1씩 깎이고, 마지막 한 방은 스트레스 -12%p · 보너스 점수! 바닥에 닿으면 목숨 -1·스트레스 +8%p."
+      ]
+    });
+  }
+
+  const goodWords = cfg.goodWords || [];
+  if (goodWords.length) {
+    sections.push({
+      title: "🌿 좋은 단어 함정 (Lv.4+)",
+      items: [
+        goodWords.join(" · "),
+        "초록 보호 테두리 — 치면 목숨 -1, 그냥 바닥으로 보내면 +80점이에요."
+      ]
+    });
+  }
+
+  sections.push({
+    title: "🌫️ 가림 기믹 (Lv.3+)",
+    items: ["안개 40% · 점멸 30% · 뒷글자 30% — 락온하거나 바닥선 72% 아래로 오면 자동으로 선명해져요."]
+  });
+  sections.push({
+    title: "⚡ 페이크 가속 (Lv.4+)",
+    items: ["느리게 내려오다가 바닥선 근처에서 한 번 훅 빨라져요."]
+  });
+  sections.push({
+    title: "🪜 스테이지 한 줄 요약",
+    items: MENTAL_STAGES.map(function (s) { return s.hint || s.label; })
+  });
+  sections.push({
+    title: "🧭 5단계 + ∞ 무한 모드",
+    items: [
+      "5단계 + 무한 모드: Lv.1 클리어로 다음 단계가 열리고, Lv.5 클리어 후 ∞ 무한 모드에 도전할 수 있어요. 무한 모드는 20격파마다 웨이브가 올라가고요.",
+      "바닥에 가까워진 단어는 DANGER 로 흔들리고, 목숨 1개가 되면 화면이 붉게 맥동해요."
+    ]
+  });
+
+  sections.forEach(function (sec) {
+    const h = document.createElement("h4");
+    h.className = "md-rules-sec";
+    h.textContent = sec.title;
+    mdRulesBody.appendChild(h);
+    const ul = document.createElement("ul");
+    ul.className = "md-rules-list";
+    sec.items.forEach(function (text) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      ul.appendChild(li);
+    });
+    mdRulesBody.appendChild(ul);
+  });
+}
+
+/** ? 규칙 패널 열림/닫힘 (003-6) */
+function setMentalRulesOpen(open) {
+  if (!mdRulesPanel) return;
+  const next = !!open;
+  mdRulesPanel.hidden = !next;
+  if (mdRulesBtn) mdRulesBtn.setAttribute("aria-expanded", String(next));
+  if (next) renderMentalRules();
+}
 
 function applyMentalRoleUI() {
   const role = normalizeMentalRole(app.mentalRole);
@@ -1025,6 +1154,7 @@ function applyMentalRoleUI() {
   });
   if (mdRoleBadge) mdRoleBadge.textContent = cfg.badge || (role === "kid" ? "🎒 자녀 모드" : "👨 40대 가장 모드");
   if (mdRoleStatus) mdRoleStatus.textContent = cfg.statusText || "";
+  if (mdRulesPanel && !mdRulesPanel.hidden) renderMentalRules();
 }
 
 /** 멘탈 방어전 입장/역할 변경 시 화면을 인트로 상태로 되돌린다 */
@@ -1058,7 +1188,7 @@ function setMentalRole(role) {
       app.mental.refreshTheme();
     }
     resetMentalView();
-    toast(next === "kid" ? "🎒 자녀 모드로 바뀌었어요!" : "👨 40대 가장 모드로 바뀌었어요!");
+    toast(next === "kid" ? "🎒 자녀 모드로 바뀌었어요!" : "👨 40대 가장 모드로 바뀌었어요!", { placement: "top" });
   }
   Sound.playUiTick();
   focusTypingInputSoon();
@@ -1079,7 +1209,7 @@ function renderMentalOverlay(state, result) {
   const sid = currentMentalStageId(role);
   const stage = getMentalStage(sid);
   const card = document.createElement("div");
-  card.className = "md-overlay-card";
+  card.className = state === "intro" ? "md-overlay-card is-intro" : "md-overlay-card";
   const title = document.createElement("h3");
   const desc = document.createElement("p");
   desc.className = "md-desc";
@@ -1088,8 +1218,9 @@ function renderMentalOverlay(state, result) {
   if (state === "intro") {
     title.className = "md-title";
     title.textContent = cfg.introTitle || "🛡️ 멘탈 방어전";
-    desc.textContent = (cfg.introDesc || DEFAULT_MENTAL_INTRO_DESC) +
-      " 5단계 + 무한 모드: 가려짐(Lv.3)·좋은 말 함정(Lv.4)·보스 러시(Lv.5)를 지나 클리어하면 다음 단계가 열려요.";
+    // 003-6: 인트로는 제목 + 한 줄 안내만. 상세 규칙은 ? 규칙 패널로 분리한다.
+    desc.className = "md-desc md-lead";
+    desc.textContent = cfg.introLead || DEFAULT_MENTAL_INTRO_LEAD;
   } else if (state === "cleared") {
     title.className = "md-title big";
     title.textContent = cfg.clearedTitle || "오늘 하루, 잘 버텼다!";
@@ -1109,22 +1240,7 @@ function renderMentalOverlay(state, result) {
   card.appendChild(desc);
 
   if (state === "intro") {
-    // 1) 시작 버튼(첫 번째 버튼!) — 현재 선택된 스테이지로 시작
-    const startRow = document.createElement("div");
-    startRow.className = "btn-row md-start-row";
-    const startBtn = document.createElement("button");
-    startBtn.type = "button";
-    startBtn.id = "mdStartBtn";
-    startBtn.className = "action-btn primary";
-    startBtn.textContent = stage.label + " 시작하기";
-    startBtn.addEventListener("click", function () {
-      hideResult();
-      if (app.mental) app.mental.start(currentMentalStageId());
-    });
-    startRow.appendChild(startBtn);
-    card.appendChild(startRow);
-
-    // 2) 스테이지 선택 (해금된 단계만 선택 가능 · 잠긴 단계는 🔒)
+    // 1) 스테이지 칩 (해금된 단계만 선택 가능 · 잠긴 단계는 🔒 + HTML disabled)
     const stageRow = document.createElement("div");
     stageRow.className = "md-stage-row";
     stageRow.setAttribute("role", "group");
@@ -1142,11 +1258,16 @@ function renderMentalOverlay(state, result) {
       b.setAttribute("aria-pressed", String(s.id === sid));
       b.setAttribute("aria-disabled", String(!unlocked));
       b.setAttribute("data-unlocked", String(unlocked));
+      // 003-6: 잠긴 칩은 실제 disabled 속성까지 부여해 키보드 포커스·오클릭을 막는다
+      b.disabled = !unlocked;
+      if (unlocked) b.removeAttribute("disabled");
+      else b.setAttribute("disabled", "");
+      b.setAttribute("title", s.hint || s.label);
       b.textContent = (unlocked ? "" : "🔒 ") + s.label;
       b.setAttribute("aria-label", s.label + (unlocked ? " 선택" : " (잠김 — 이전 단계를 클리어하면 열려요)"));
       b.addEventListener("click", function () {
         if (!Storage.isMentalStageUnlocked(app.settings, role, s.id)) {
-          toast("🔒 " + s.label + " — 이전 단계를 클리어하면 열려요!");
+          toast("🔒 " + s.label + " — 이전 단계를 클리어하면 열려요!", { placement: "top" });
           Sound.playUiTick();
           return;
         }
@@ -1158,6 +1279,31 @@ function renderMentalOverlay(state, result) {
       stageRow.appendChild(b);
     });
     card.appendChild(stageRow);
+
+    // 2) 선택한 스테이지의 한 줄 요약 힌트
+    const stageHint = document.createElement("p");
+    stageHint.className = "md-stage-hint";
+    stageHint.id = "mdStageHint";
+    stageHint.setAttribute("role", "status");
+    stageHint.setAttribute("aria-live", "polite");
+    stageHint.dataset.stage = stage.id;
+    stageHint.textContent = stage.hint || getMentalStageHint(stage.id);
+    card.appendChild(stageHint);
+
+    // 3) 바로 시작 버튼 — 현재 선택된 스테이지로 시작
+    const startRow = document.createElement("div");
+    startRow.className = "btn-row md-start-row";
+    const startBtn = document.createElement("button");
+    startBtn.type = "button";
+    startBtn.id = "mdStartBtn";
+    startBtn.className = "action-btn primary";
+    startBtn.textContent = stage.label + " 시작하기";
+    startBtn.addEventListener("click", function () {
+      hideResult();
+      if (app.mental) app.mental.start(currentMentalStageId());
+    });
+    startRow.appendChild(startBtn);
+    card.appendChild(startRow);
     primaryFocus = startBtn;
   } else {
     const row = document.createElement("div");
@@ -1787,6 +1933,18 @@ function wireStaticHandlers() {
     });
   });
 
+  if (mdRulesBtn) {
+    mdRulesBtn.addEventListener("click", function () {
+      setMentalRulesOpen(mdRulesPanel ? mdRulesPanel.hidden : false);
+      Sound.playUiTick();
+    });
+  }
+  if (mdRulesCloseBtn) {
+    mdRulesCloseBtn.addEventListener("click", function () {
+      setMentalRulesOpen(false);
+    });
+  }
+
   deckSelect.addEventListener("change", function () {
     app.variant[app.mode] = deckSelect.value;
     if (app.mode === "short") {
@@ -1888,6 +2046,10 @@ function wireStaticHandlers() {
     if (kb) kb.handleKeyEvent(e, "down");
     if (isModalOpen()) {
       if (e.key === "Escape") closeCustomModal();
+      return;
+    }
+    if (mdRulesPanel && !mdRulesPanel.hidden && e.key === "Escape") {
+      setMentalRulesOpen(false);
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;

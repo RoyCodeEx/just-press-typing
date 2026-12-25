@@ -97,6 +97,7 @@ const HIDE_MIX = { fog: 0.4, blink: 0.3, tail: 0.3 };
 export const MENTAL_STAGES = [
   {
     id: "lv1", num: 1, name: "워밍업", label: "Lv.1 워밍업",
+    hint: "Lv.1 · 기본 속도로 몸풀기",
     speedMul: 1.0, concurrent: 2,
     hideRate: 0, hideMix: null, swayRate: 0, swayAmp: 0,
     goodRate: 0, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0,
@@ -107,6 +108,7 @@ export const MENTAL_STAGES = [
   },
   {
     id: "lv2", num: 2, name: "가속", label: "Lv.2 가속",
+    hint: "Lv.2 · 빨라지고 단어가 좌우로 흔들려요",
     speedMul: 1.3, concurrent: 3,
     hideRate: 0, hideMix: null, swayRate: 0.28, swayAmp: 10,
     goodRate: 0, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0,
@@ -117,6 +119,7 @@ export const MENTAL_STAGES = [
   },
   {
     id: "lv3", num: 3, name: "가려짐", label: "Lv.3 가려짐",
+    hint: "Lv.3 · 일부 글자가 가려져요",
     speedMul: 1.45, concurrent: 3,
     hideRate: 0.45, hideMix: HIDE_MIX, swayRate: 0.12, swayAmp: 8,
     goodRate: 0, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0,
@@ -127,6 +130,7 @@ export const MENTAL_STAGES = [
   },
   {
     id: "lv4", num: 4, name: "함정·혼란", label: "Lv.4 함정·혼란",
+    hint: "Lv.4 · 좋은 단어 함정과 페이크 가속이 나와요",
     speedMul: 1.6, concurrent: 4,
     hideRate: 0.35, hideMix: HIDE_MIX, swayRate: 0.15, swayAmp: 9,
     goodRate: 0.22, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0.15,
@@ -137,6 +141,7 @@ export const MENTAL_STAGES = [
   },
   {
     id: "lv5", num: 5, name: "보스 러시", label: "Lv.5 보스 러시",
+    hint: "Lv.5 · 보스가 몰려오고 속마음이 들려요",
     speedMul: 1.75, concurrent: 4,
     hideRate: 0.5, hideMix: HIDE_MIX, swayRate: 0.35, swayAmp: 10,
     goodRate: 0.2, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0.15,
@@ -147,6 +152,7 @@ export const MENTAL_STAGES = [
   },
   {
     id: "endless", num: 6, name: "무한 모드", label: "∞ 무한 모드",
+    hint: "∞ · 클리어 없이 속도가 계속 올라가요",
     speedMul: ENDLESS_BASE_MUL, concurrent: ENDLESS_BASE_CONCURRENT,
     hideRate: 0.5, hideMix: HIDE_MIX, swayRate: 0.35, swayAmp: 10,
     goodRate: 0.2, goodBonus: GOOD_BONUS_DEFAULT, fakeAccelRate: 0.15,
@@ -168,6 +174,12 @@ export function getMentalStage(stageId) {
 /** UI 용 복사본 목록 */
 export function getMentalStages() {
   return MENTAL_STAGES.map(function (s) { return Object.assign({}, s); });
+}
+
+/** 인트로 스테이지 칩 선택 시 보여 주는 한 줄 요약 힌트 (003-6) */
+export function getMentalStageHint(stageId) {
+  const s = getMentalStage(stageId);
+  return s.hint || (s.label + " · 기본 규칙");
 }
 
 const GOOD_COLORS = { badge: "🌿", fill: "#064e3b", fillLocked: "rgba(6,78,59,0.94)", stroke: "#34d399", glow: "#10b981", text: "#ecfdf5", cap: "#a7f3d0" };

@@ -729,6 +729,29 @@ ctx.eval("saveSettings({ certNickname: '아산아빠' });")
 check("003-5 cert: saveSettings persists certNickname", ctx.eval("loadSettings().certNickname") == "아산아빠" and json.loads(ctx.eval("localStorage.getItem('jpt.settings')")).get("certNickname") == "아산아빠")
 ctx.eval("localStorage.clear();")
 
+# ---------- 003-6: 인트로 한 줄 안내 · 스테이지 한 줄 힌트 ----------
+SW6L = json.loads((ROOT / "data" / "stressWords.json").read_text(encoding="utf-8"))
+for r6 in ["dad", "kid"]:
+    lead6 = SW6L.get("roles", {}).get(r6, {}).get("introLead", "")
+    check("003-6 role introLead (%s): non-empty one-liner (<= 70 chars, no newline)" % r6,
+          isinstance(lead6, str) and 10 <= len(lead6) <= 70 and "\n" not in lead6 and "단계를 골라" in lead6, lead6)
+check("003-6 role introLead: dad mentions 스트레스 · kid mentions 잔소리 (role-specific)",
+      "스트레스" in SW6L["roles"]["dad"]["introLead"] and "잔소리" in SW6L["roles"]["kid"]["introLead"])
+check("003-6 role introDesc kept for ? 규칙 panel (long detail not deleted)",
+      len(SW6L["roles"]["dad"].get("introDesc", "")) > 80 and len(SW6L["roles"]["kid"].get("introDesc", "")) > 80)
+ctx_md = quickjs.Context()
+ctx_md.eval(module_to_script(ROOT / "js" / "mentalDefense.js"))
+ST6 = json.loads(ctx_md.eval("JSON.stringify(getMentalStages().map(function(s){return {id:s.id,label:s.label,hint:s.hint||''};}))"))
+check("003-6 stage hints: 6 stages all carry a one-line hint",
+      [s["id"] for s in ST6] == ["lv1", "lv2", "lv3", "lv4", "lv5", "endless"]
+      and all(isinstance(s["hint"], str) and len(s["hint"]) >= 8 and "\n" not in s["hint"] for s in ST6),
+      str([s["hint"] for s in ST6]))
+check("003-6 stage hints: Lv.1 기본 속도로 몸풀기 · Lv.3 일부 글자가 가려져요",
+      ST6[0]["hint"] == "Lv.1 · 기본 속도로 몸풀기" and ST6[2]["hint"] == "Lv.3 · 일부 글자가 가려져요")
+check("003-6 getMentalStageHint: returns stage hint and falls back to Lv.1 for unknown id",
+      ctx_md.eval("getMentalStageHint('lv3')") == "Lv.3 · 일부 글자가 가려져요"
+      and ctx_md.eval("getMentalStageHint('bogus')") == "Lv.1 · 기본 속도로 몸풀기")
+
 # summary
 fails = [r for r in results if not r[1]]
 print("\nTOTAL", len(results), "PASS", len(results) - len(fails), "FAIL", len(fails))
