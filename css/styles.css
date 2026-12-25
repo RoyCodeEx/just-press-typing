@@ -1043,9 +1043,10 @@ html[data-theme="light"] .md-slow-badge { background: rgba(207, 250, 254, 0.95);
   inset: 0;
   z-index: 3;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 16px;
+  padding: 10px 12px;
+  overflow-y: auto;
   background: rgba(10, 14, 22, 0.62);
   backdrop-filter: blur(2px);
 }
@@ -1054,11 +1055,12 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
 .md-overlay-card {
   max-width: 420px;
   width: 100%;
+  margin: auto;
   text-align: center;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 18px 16px;
+  padding: 16px 14px;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
@@ -1069,16 +1071,16 @@ html[data-theme="light"] .md-overlay { background: rgba(250, 246, 240, 0.78); }
 .md-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
 .md-overlay-card .action-btn { flex: 1 1 140px; }
 
-/* 003-5: 멘탈 방어전 스테이지 선택 (인트로 오버레이) — 시작 버튼 아래에 놓고 CSS order 로 위에 보여 준다 */
+/* 003-5: 멘탈 방어전 스테이지 선택 (인트로 오버레이) — 시작 버튼을 먼저 보여 주고 그 아래에 스테이지 칩 */
 .md-stage-row {
-  order: 2;
+  order: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
-.md-start-row { order: 3; }
+.md-start-row { order: 2; }
 .md-overlay-card > .md-title, .md-overlay-card > .md-desc { order: 0; }
 .md-stage-btn {
   font-size: 12px;

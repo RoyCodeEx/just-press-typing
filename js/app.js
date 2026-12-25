@@ -1089,7 +1089,7 @@ function renderMentalOverlay(state, result) {
     title.className = "md-title";
     title.textContent = cfg.introTitle || "🛡️ 멘탈 방어전";
     desc.textContent = (cfg.introDesc || DEFAULT_MENTAL_INTRO_DESC) +
-      " 5단계 + 무한 모드: 올라갈수록 빨라지고, 글자가 가려지고(Lv.3), 좋은 말 함정(Lv.4)과 보스 러시(Lv.5)가 기다려요. 클리어하면 다음 단계가 열립니다.";
+      " 5단계 + 무한 모드: 가려짐(Lv.3)·좋은 말 함정(Lv.4)·보스 러시(Lv.5)를 지나 클리어하면 다음 단계가 열려요.";
   } else if (state === "cleared") {
     title.className = "md-title big";
     title.textContent = cfg.clearedTitle || "오늘 하루, 잘 버텼다!";
